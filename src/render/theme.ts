@@ -21,6 +21,19 @@ export const MICRO = {
   radius: 236,
 }
 
+/** 关注反应的概念容器：一个球形玻璃瓶 */
+export const SPHERE = {
+  cx: 450,
+  cy: 322,
+  radius: 188,
+  innerRadius: 181,
+  neckHalf: 32,
+  neckTop: 84,
+  rimHalf: 41,
+  /** 球内壁到画面底部的阴影 */
+  floorShadowY: 528,
+}
+
 export const PALETTE = {
   paper: '#F4F0E6',
   paperDeep: '#EBE4D5',
@@ -80,9 +93,16 @@ export const PARTICLE_LABELS: Record<string, string> = {
   mg: 'Mg',
   fe: 'Fe',
   cu: 'Cu',
+  p: 'P',
+  s: 'S',
+  c: 'C',
+  p2o5: 'P₂O₅',
+  mgo: 'MgO',
   o2: 'O₂',
   co2: 'CO₂',
   h2: 'H₂',
+  co: 'CO',
+  so2: 'SO₂',
   phenolphthalein: '酚酞',
   methyl_orange: '甲基橙',
   litmus: '石蕊',

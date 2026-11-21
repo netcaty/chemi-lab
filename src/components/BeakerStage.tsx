@@ -1,22 +1,36 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { formatMoles } from '../domain/stageLabels'
 import { SceneRenderer } from '../render/scene'
+import { SCENE_HEIGHT, SCENE_WIDTH, sceneTransform } from '../render/theme'
 import { engine } from '../state/engineInstance'
 import { useLabStore } from '../state/labStore'
 import { FormulaText } from './FormulaText'
+import { OperationBar } from './OperationBar'
+import { StageLabels } from './StageLabels'
 
-function formatAmount(moles: number): string {
-  const mmol = moles * 1000
-  if (mmol >= 10) return `${mmol.toFixed(0)} mmol`
-  if (mmol >= 1) return `${mmol.toFixed(1)} mmol`
-  return `${mmol.toFixed(2)} mmol`
+/** 场景缩得太小时标注文字会挤成一团，此时只保留画布 */
+const MIN_LABEL_SCALE = 0.62
+
+const VIEW_LABEL: Record<string, string> = {
+  reaction: '关注反应',
+  operation: '关注操作',
+  micro: '微观粒子',
+}
+
+interface SceneBox {
+  scale: number
+  offsetX: number
+  offsetY: number
 }
 
 export function BeakerStage() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const rendererRef = useRef<SceneRenderer | null>(null)
+  const [scene, setScene] = useState<SceneBox>({ scale: 1, offsetX: 0, offsetY: 0 })
 
   const view = useLabStore((state) => state.view)
+  const macroView = useLabStore((state) => state.macroView)
   const paused = useLabStore((state) => state.paused)
   const snapshot = useLabStore((state) => state.snapshot)
   const setView = useLabStore((state) => state.setView)
@@ -33,6 +47,14 @@ export function BeakerStage() {
     const resize = () => {
       const rect = wrap.getBoundingClientRect()
       renderer.resize(rect.width, rect.height, window.devicePixelRatio || 1)
+      const box = sceneTransform(rect.width, rect.height, 1)
+      setScene((prev) =>
+        Math.abs(prev.scale - box.scale) < 0.001 &&
+        Math.abs(prev.offsetX - box.offsetX) < 0.5 &&
+        Math.abs(prev.offsetY - box.offsetY) < 0.5
+          ? prev
+          : { scale: box.scale, offsetX: box.offsetX, offsetY: box.offsetY },
+      )
     }
     resize()
 
@@ -52,8 +74,30 @@ export function BeakerStage() {
   }, [view])
 
   const active = snapshot.activeReaction
-  const status = paused ? '已暂停' : active ? '反应进行中' : snapshot.volumeMl > 0 ? '观察中' : '待机'
-  const statusClass = paused ? 'is-paused' : active ? 'is-live' : snapshot.volumeMl > 0 ? 'is-observing' : 'is-idle'
+  const status = paused
+    ? '已暂停'
+    : active
+      ? '反应进行中'
+      : snapshot.contents.length > 0
+        ? '观察中'
+        : '待机'
+  const statusClass = paused
+    ? 'is-paused'
+    : active
+      ? 'is-live'
+      : snapshot.contents.length > 0
+        ? 'is-observing'
+        : 'is-idle'
+  const isMacro = view !== 'micro'
+
+  const hint =
+    view === 'reaction'
+      ? '点击左侧试剂加入球形瓶，气体与固体都能放进去'
+      : view === 'operation'
+        ? snapshot.gasMoles > 1e-4
+          ? '气体留在球形瓶里，烧杯只演示溶液部分的实验操作'
+          : '装置已按实验规范摆放，加试剂时注意沿壁倾倒与滴管悬空'
+        : '粒子是教学示意，颜色与种类与宏观体系保持同步'
 
   const legend = [...snapshot.contents]
     .filter((entry) => entry.moles > 1e-7)
@@ -67,13 +111,42 @@ export function BeakerStage() {
           ref={canvasRef}
           className="stage-canvas"
           role="img"
-          aria-label={view === 'macro' ? '烧杯宏观视图' : '微观粒子视图'}
+          aria-label={
+            view === 'micro'
+              ? '微观粒子视图'
+              : view === 'operation'
+                ? '关注操作的实验装置视图'
+                : '关注反应的球形瓶视图'
+          }
         />
+
+        {isMacro && scene.scale >= MIN_LABEL_SCALE ? (
+          <div
+            className={view === 'operation' ? 'stage-label-layer is-operation' : 'stage-label-layer'}
+            style={{
+              width: SCENE_WIDTH,
+              height: SCENE_HEIGHT,
+              transform: `translate(${scene.offsetX}px, ${scene.offsetY}px) scale(${scene.scale})`,
+            }}
+          >
+            <StageLabels snapshot={snapshot} />
+          </div>
+        ) : null}
       </div>
 
+      <OperationBar />
+
       <div className="stage-badge">
-        <span className={`stage-badge-dot ${view === 'micro' ? 'is-micro' : ''}`} />
-        {view === 'macro' ? '宏观视图' : '微观视图'}
+        <span
+          className={
+            view === 'micro'
+              ? 'stage-badge-dot is-micro'
+              : view === 'operation'
+                ? 'stage-badge-dot is-operation'
+                : 'stage-badge-dot'
+          }
+        />
+        {VIEW_LABEL[view]}
       </div>
 
       <div className={`stage-status ${statusClass}`}>
@@ -81,9 +154,11 @@ export function BeakerStage() {
         {status}
       </div>
 
-      {active && view === 'macro' ? (
+      {active && isMacro ? (
         <div className="stage-caption">
-          <span className="stage-caption-label">反应中</span>
+          <span className="stage-caption-label">
+            {view === 'operation' ? '操作中' : '反应中'}
+          </span>
           <span className="stage-caption-text">{active.reaction.phenomenon}</span>
         </div>
       ) : null}
@@ -108,7 +183,7 @@ export function BeakerStage() {
                   <span className="micro-legend-formula">
                     <FormulaText formula={species.formula} charge={species.charge} />
                   </span>
-                  <span className="micro-legend-amount">{formatAmount(moles)}</span>
+                  <span className="micro-legend-amount">{formatMoles(moles)}</span>
                 </div>
               ))}
             </div>
@@ -118,10 +193,17 @@ export function BeakerStage() {
 
       <div className="stage-readouts">
         <span className="readout-chip">
-          <span className="readout-label">体积</span>
+          <span className="readout-label">液体</span>
           <strong>{snapshot.volumeMl.toFixed(0)}</strong>
           <span className="readout-unit">mL</span>
         </span>
+        {snapshot.gasMoles > 1e-4 ? (
+          <span className="readout-chip">
+            <span className="readout-label">气压</span>
+            <strong>{snapshot.pressureKPa.toFixed(0)}</strong>
+            <span className="readout-unit">kPa</span>
+          </span>
+        ) : null}
         <span className="readout-chip">
           <span className="readout-label">温度</span>
           <strong>{snapshot.temperatureC.toFixed(1)}</strong>
@@ -134,18 +216,16 @@ export function BeakerStage() {
       </div>
 
       <div className="stage-bottom">
-        <span className="stage-hint">
-          {view === 'macro'
-            ? '点击左侧试剂加入烧杯，反应会自动开始'
-            : '粒子是教学示意，颜色与种类与宏观体系保持同步'}
-        </span>
+        <span className="stage-hint">{hint}</span>
         <button
           type="button"
           className="stage-cta"
-          onClick={() => setView(view === 'macro' ? 'micro' : 'macro')}
+          onClick={() => setView(view === 'micro' ? macroView : 'micro')}
         >
-          {view === 'macro' ? '看微观粒子' : '回到宏观'}
-          <span aria-hidden="true">{view === 'macro' ? '→' : '↩'}</span>
+          {view === 'micro'
+            ? `回到${macroView === 'operation' ? '关注操作' : '关注反应'}`
+            : '看微观粒子'}
+          <span aria-hidden="true">{view === 'micro' ? '↩' : '→'}</span>
         </button>
       </div>
     </div>

@@ -110,10 +110,19 @@ export const SPECIES: Species[] = [
   solid('fe', 'Fe', '铁', '#8A8F94'),
   solid('cu', 'Cu', '铜', '#B5653A'),
 
+  // 燃烧实验用的固体
+  solid('p', 'P', '红磷', '#C0392B'),
+  solid('s', 'S', '硫', '#E3C63C'),
+  solid('c', 'C', '木炭', '#2B2B2B'),
+  solid('p2o5', 'P2O5', '五氧化二磷', '#F2EFE6', true),
+  solid('mgo', 'MgO', '氧化镁', '#F4F2EA', true),
+
   // 气体
   gas('o2', 'O2', '氧气', '#D8EEF5'),
   gas('co2', 'CO2', '二氧化碳', '#DCE8E8'),
   gas('h2', 'H2', '氢气', '#E8F4F8'),
+  gas('co', 'CO', '一氧化碳', '#DDE7E0'),
+  gas('so2', 'SO2', '二氧化硫', '#E6E0CC'),
 
   // 指示剂
   indicator('phenolphthalein', 'C20H14O4', '酚酞', '#E85D9E'),

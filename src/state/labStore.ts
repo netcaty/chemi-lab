@@ -1,14 +1,18 @@
 import { create } from 'zustand'
 import { sound } from '../audio/sound'
 import { PRESETS_BY_ID } from '../domain/presets'
-import type { LabSnapshot } from '../domain/types'
+import type { LabSnapshot, OperationKind } from '../domain/types'
 import { engine } from './engineInstance'
 
-export type ViewMode = 'macro' | 'micro'
+/** 关注反应 / 关注操作 / 微观粒子 */
+export type ViewMode = 'reaction' | 'operation' | 'micro'
+export type MacroView = 'reaction' | 'operation'
 
 interface LabStore {
   snapshot: LabSnapshot
   view: ViewMode
+  /** 记住上一次停留的宏观视图，从微观返回时用 */
+  macroView: MacroView
   speed: number
   paused: boolean
   soundEnabled: boolean
@@ -17,6 +21,7 @@ interface LabStore {
   runningPreset: boolean
   addReagent: (reagentId: string) => void
   setView: (view: ViewMode) => void
+  setOperation: (kind: OperationKind, on: boolean) => void
   setSpeed: (speed: number) => void
   togglePause: () => void
   toggleSound: () => void
@@ -53,7 +58,8 @@ export const useLabStore = create<LabStore>((set, get) => {
 
   return {
     snapshot: engine.getSnapshot(),
-    view: 'macro',
+    view: 'reaction',
+    macroView: 'reaction',
     speed: 1,
     paused: false,
     soundEnabled: true,
@@ -71,7 +77,22 @@ export const useLabStore = create<LabStore>((set, get) => {
       sync()
     },
 
-    setView: (view) => set({ view }),
+    setView: (view) => {
+      // 容器形态跟着视图走：关注反应是密封的球形瓶，关注操作是敞口烧杯
+      const macro = view === 'micro' ? get().macroView : view
+      engine.setVessel(macro === 'reaction' ? 'sphere' : 'beaker')
+      set((state) => ({
+        view,
+        macroView: view === 'micro' ? state.macroView : view,
+      }))
+      sync()
+    },
+
+    setOperation: (kind, on) => {
+      if (get().soundEnabled) sound.unlock()
+      engine.setOperation(kind, on)
+      sync()
+    },
 
     setSpeed: (speed) => {
       engine.setSpeed(speed)
@@ -99,7 +120,6 @@ export const useLabStore = create<LabStore>((set, get) => {
       clearTimers()
       engine.reset()
       set({
-        view: 'macro',
         speed: 1,
         paused: false,
         activePresetId: null,
@@ -117,13 +137,16 @@ export const useLabStore = create<LabStore>((set, get) => {
       engine.reset()
       engine.setSpeed(1)
       engine.setPaused(false)
+      if (preset.view) {
+        engine.setVessel(preset.view === 'reaction' ? 'sphere' : 'beaker')
+      }
       set({
-        view: 'macro',
         speed: 1,
         paused: false,
         activePresetId: presetId,
         runningPreset: true,
         message: null,
+        ...(preset.view ? { view: preset.view, macroView: preset.view } : {}),
       })
       sync()
 
@@ -131,9 +154,13 @@ export const useLabStore = create<LabStore>((set, get) => {
       preset.steps.forEach((step, index) => {
         elapsed += step.delayMs
         const timer = setTimeout(() => {
-          const result = engine.addReagent(step.reagentId)
-          if (!result.ok) {
-            showMessage(result.message)
+          if (step.operation) {
+            engine.setOperation(step.operation, true)
+          } else if (step.reagentId) {
+            const result = engine.addReagent(step.reagentId)
+            if (!result.ok) {
+              showMessage(result.message)
+            }
           }
           sync()
           if (index === preset.steps.length - 1) {

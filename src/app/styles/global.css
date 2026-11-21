@@ -282,6 +282,11 @@ button:focus-visible {
   font-size: 10px;
 }
 
+.view-toggle button {
+  padding-inline: 8px;
+  font-size: 10.5px;
+}
+
 .control-btn {
   display: flex;
   align-items: center;
@@ -545,6 +550,28 @@ button:focus-visible {
   border-radius: 50% 50% 8px 8px;
 }
 
+/* 气体钢瓶：整瓶淡淡的底色 + 顶部小阀门 */
+.vial-gas {
+  border-radius: 9px 9px 6px 6px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.86), rgba(226, 240, 242, 0.42));
+}
+
+.vial-gas .vial-fill {
+  top: 0;
+  bottom: 0;
+  height: 100%;
+  border-radius: 8px;
+  opacity: 0.3;
+}
+
+.vial-gas .vial-cap {
+  top: -5px;
+  left: 8px;
+  right: 8px;
+  height: 7px;
+  border-radius: 3px 3px 1px 1px;
+}
+
 .reagent-text {
   display: flex;
   flex-direction: column;
@@ -603,6 +630,231 @@ button:focus-visible {
   height: 100%;
 }
 
+/* ---------- 容器旁的反应物 / 生成物标注 ---------- */
+
+.stage-label-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  transform-origin: top left;
+  pointer-events: none;
+}
+
+.stage-label-group {
+  position: absolute;
+  top: 168px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.stage-label-group.is-reactant {
+  left: 24px;
+  width: 254px;
+  color: var(--cobalt);
+}
+
+.stage-label-group.is-product {
+  left: 704px;
+  width: 178px;
+  color: var(--amber);
+}
+
+/* 操作视图里铁架台在右后侧，标注列相应让位 */
+.stage-label-layer.is-operation .stage-label-group.is-reactant {
+  left: 8px;
+  width: 238px;
+}
+
+.stage-label-layer.is-operation .stage-label-group.is-product {
+  left: 742px;
+  width: 146px;
+}
+
+.stage-label-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.stage-label-head::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.24;
+}
+
+.stage-label-head-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.stage-label-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.is-reactant .stage-label-list {
+  align-items: flex-end;
+}
+
+.is-product .stage-label-list {
+  align-items: flex-start;
+}
+
+.stage-label-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 7px;
+  border: 1px solid rgba(120, 104, 78, 0.16);
+  border-radius: 7px;
+  background: rgba(255, 250, 240, 0.9);
+  box-shadow: 0 2px 5px rgba(56, 48, 32, 0.06);
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.is-reactant .stage-label-chip {
+  border-color: rgba(36, 87, 214, 0.16);
+  background: rgba(243, 246, 255, 0.92);
+  animation: label-in-right 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.is-product .stage-label-chip {
+  border-color: rgba(185, 126, 33, 0.22);
+  background: rgba(255, 246, 232, 0.94);
+  animation: label-in-left 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.is-reactant .stage-label-chip.is-leaving {
+  animation: label-out-right 0.42s ease forwards;
+  pointer-events: none;
+}
+
+.is-product .stage-label-chip.is-leaving {
+  animation: label-out-left 0.42s ease forwards;
+  pointer-events: none;
+}
+
+.stage-label-swatch {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.75);
+}
+
+.stage-label-formula {
+  color: var(--cobalt-deep);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.is-product .stage-label-formula {
+  color: var(--amber);
+}
+
+.stage-label-mark {
+  margin-left: 1px;
+  font-size: 10px;
+  opacity: 0.85;
+}
+
+.stage-label-tag {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(36, 87, 214, 0.1);
+  font-size: 8px;
+  letter-spacing: 0.04em;
+}
+
+.stage-label-amount {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.82;
+}
+
+.stage-label-more {
+  margin: 0;
+  color: var(--faint);
+  font-size: 9px;
+}
+
+.is-reactant .stage-label-more {
+  width: 100%;
+  text-align: right;
+}
+
+@keyframes label-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(14px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes label-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-14px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes label-out-right {
+  0% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 0;
+    transform: translateX(8px) scale(0.96);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(8px) scale(0.96);
+  }
+}
+
+@keyframes label-out-left {
+  0% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 0;
+    transform: translateX(-8px) scale(0.96);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-8px) scale(0.96);
+  }
+}
+
 .stage-badge,
 .stage-status,
 .stage-caption,
@@ -641,6 +893,159 @@ button:focus-visible {
 .stage-badge-dot.is-micro {
   background: var(--green);
   box-shadow: 0 0 0 3px rgba(31, 122, 102, 0.14);
+}
+
+.stage-badge-dot.is-operation {
+  background: var(--amber);
+  box-shadow: 0 0 0 3px rgba(185, 126, 33, 0.16);
+}
+
+/* ---------- 装置操作栏 ---------- */
+
+.operation-bar {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 11px;
+  border: 1px solid rgba(130, 115, 90, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 250, 240, 0.88);
+  box-shadow: 0 8px 20px rgba(56, 48, 32, 0.09);
+  transform: translateX(-50%);
+  backdrop-filter: blur(9px);
+}
+
+.operation-bar-label {
+  color: var(--faint);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+}
+
+.operation-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid rgba(185, 126, 33, 0.3);
+  border-radius: 999px;
+  background: #fff6e8;
+  color: #96671c;
+  font-size: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background 0.16s ease,
+    color 0.16s ease;
+}
+
+.operation-btn:hover {
+  background: #ffefd8;
+}
+
+.operation-btn-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #d99a35;
+}
+
+.operation-btn.is-on {
+  border-color: #b9741f;
+  background: #b9741f;
+  color: #fff7e8;
+  box-shadow: 0 4px 12px rgba(185, 116, 31, 0.28);
+}
+
+.operation-btn.is-on .operation-btn-dot {
+  background: #ffe3ac;
+  animation: pulse 1.4s infinite;
+}
+
+/* ---------- 操作要领卡片 ---------- */
+
+.operation-card .operation-hint {
+  margin: 0 0 11px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(27, 41, 34, 0.05);
+  color: var(--ink-soft);
+  font-size: 9.5px;
+  line-height: 1.65;
+}
+
+.operation-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.operation-note {
+  display: flex;
+  gap: 9px;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.operation-note.is-active {
+  border-color: rgba(185, 126, 33, 0.28);
+  background: rgba(255, 246, 232, 0.8);
+}
+
+.operation-note-index {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fbf7ee;
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+.operation-note.is-active .operation-note-index {
+  background: var(--amber);
+}
+
+.operation-note-body {
+  min-width: 0;
+}
+
+.operation-note-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+}
+
+.operation-note-tag {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(36, 87, 214, 0.08);
+  color: var(--cobalt);
+  font-size: 8px;
+}
+
+.operation-note-body p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 9.5px;
+  line-height: 1.6;
 }
 
 .stage-status {
@@ -795,7 +1200,7 @@ button:focus-visible {
   padding: 10px;
   border: 1px solid rgba(160, 230, 210, 0.18);
   border-radius: 12px;
-  background: rgba(8, 20, 17, 0.58);
+  background: rgba(8, 20, 17, 0.84);
   backdrop-filter: blur(10px);
   color: #dcefe8;
 }
@@ -1092,6 +1497,27 @@ button:focus-visible {
 .system-volume small {
   color: var(--muted);
   font-size: 8px;
+}
+
+.system-gas-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  border: 1px solid rgba(31, 122, 102, 0.18);
+  border-radius: var(--radius-sm);
+  background: rgba(31, 122, 102, 0.06);
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.system-gas-pressure {
+  color: var(--green);
+  font-weight: 600;
 }
 
 .metrics {

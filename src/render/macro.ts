@@ -27,7 +27,7 @@ interface Bubble {
 }
 
 interface PourAnimation {
-  kind: 'pour' | 'solid' | 'drop'
+  kind: 'pour' | 'solid' | 'drop' | 'gas'
   color: string
   start: number
   duration: number
@@ -72,6 +72,9 @@ interface SurfaceRipple {
   alpha: number
   color: string
 }
+
+/** 加试剂动画的精细程度：关注反应时从简，关注操作时按实验规范绘制 */
+export type PourStyle = 'simple' | 'lab'
 
 function withAlpha(hex: string, alpha: number): string {
   const { r, g, b } = hexToRgb(hex)
@@ -183,7 +186,7 @@ export class MacroRenderer {
           kind: reagent.addAnimation,
           color: reagent.color,
           start: this.time,
-          duration: 1050,
+          duration: 1.05,
           reagentName: reagent.name,
           seed: hashString(`${event.reagentId}-${event.at}`),
         })
@@ -425,17 +428,105 @@ export class MacroRenderer {
   draw(ctx: CanvasRenderingContext2D, state: EngineState) {
     this.drawBackground(ctx)
     this.drawAtmosphere(ctx)
+    this.drawVessel(ctx, state, 'simple')
+    this.drawConditionRig(ctx, state)
+    this.drawThermometer(ctx)
+    this.drawReadouts(ctx, state)
+    if (state.amounts.size === 0 && this.volume < 0.5) {
+      this.drawEmptyHint(ctx)
+    }
+  }
+
+  /** 只画容器本体（背景与仪器交给调用方），操作视图复用它保证液体状态一致 */
+  drawVessel(ctx: CanvasRenderingContext2D, state: EngineState, style: PourStyle = 'simple') {
     this.drawBeakerBack(ctx)
     this.drawLiquid(ctx, state)
     this.drawBeakerFront(ctx)
     this.drawRipples(ctx)
     this.drawReactionEffects(ctx)
-    this.drawThermometer(ctx)
-    this.drawReadouts(ctx, state)
-    this.drawPours(ctx)
-    if (state.amounts.size === 0 && this.volume < 0.5) {
-      this.drawEmptyHint(ctx)
+    this.drawPours(ctx, style)
+  }
+
+  /**
+   * 关注反应时，加热与通电只保留最简单的示意：
+   * 杯底一簇火焰、两只电极加一个电池符号。
+   */
+  private drawConditionRig(ctx: CanvasRenderingContext2D, state: EngineState) {
+    if (state.operations.has('electrolysis')) {
+      this.drawElectrodes(ctx)
     }
+    if (state.operations.has('heat') && this.volume > 0.5) {
+      const flicker = 0.9 + Math.sin(this.time * 9.3) * 0.08 + Math.sin(this.time * 21.7) * 0.04
+      const baseY = BEAKER.bottom + 2
+      const height = 46 * flicker
+      ctx.save()
+      const glow = ctx.createRadialGradient(450, baseY, 4, 450, baseY, 90)
+      glow.addColorStop(0, 'rgba(255,168,84,0.34)')
+      glow.addColorStop(0.55, 'rgba(255,168,84,0.1)')
+      glow.addColorStop(1, 'rgba(255,168,84,0)')
+      ctx.globalCompositeOperation = 'screen'
+      ctx.fillStyle = glow
+      ctx.fillRect(330, baseY - 110, 240, 150)
+      ctx.globalCompositeOperation = 'source-over'
+      const outer = ctx.createLinearGradient(0, baseY, 0, baseY - height)
+      outer.addColorStop(0, 'rgba(255,154,64,0.9)')
+      outer.addColorStop(0.55, 'rgba(255,190,96,0.7)')
+      outer.addColorStop(1, 'rgba(255,236,180,0.05)')
+      ctx.fillStyle = outer
+      ctx.beginPath()
+      ctx.moveTo(450, baseY - height)
+      ctx.bezierCurveTo(472, baseY - height * 0.55, 468, baseY - 6, 450, baseY)
+      ctx.bezierCurveTo(432, baseY - 6, 428, baseY - height * 0.55, 450, baseY - height)
+      ctx.fill()
+      ctx.fillStyle = 'rgba(255,246,214,0.85)'
+      ctx.beginPath()
+      ctx.moveTo(450, baseY - height * 0.58)
+      ctx.bezierCurveTo(459, baseY - height * 0.32, 457, baseY - 4, 450, baseY - 1)
+      ctx.bezierCurveTo(443, baseY - 4, 441, baseY - height * 0.32, 450, baseY - height * 0.58)
+      ctx.fill()
+      ctx.restore()
+    }
+  }
+
+  private drawElectrodes(ctx: CanvasRenderingContext2D) {
+    const top = BEAKER.innerTop - 34
+    const bottom = BEAKER.innerBottom - 26
+    ctx.save()
+    for (const [index, x] of [408, 492].entries()) {
+      const rod = ctx.createLinearGradient(x - 4, 0, x + 4, 0)
+      rod.addColorStop(0, '#2C3338')
+      rod.addColorStop(0.5, '#5A6468')
+      rod.addColorStop(1, '#262C30')
+      ctx.fillStyle = rod
+      roundRectPath(ctx, x - 3.5, top, 7, bottom - top, 2)
+      ctx.fill()
+      ctx.fillStyle = index === 0 ? '#C65454' : '#4A78C8'
+      roundRectPath(ctx, x - 4.5, top - 4, 9, 6, 2)
+      ctx.fill()
+    }
+
+    // 电池符号
+    ctx.strokeStyle = 'rgba(40,54,48,0.55)'
+    ctx.lineWidth = 1.4
+    ctx.beginPath()
+    ctx.moveTo(408, top - 6)
+    ctx.lineTo(408, 96)
+    ctx.lineTo(436, 96)
+    ctx.moveTo(492, top - 6)
+    ctx.lineTo(492, 96)
+    ctx.lineTo(464, 96)
+    ctx.stroke()
+    roundRectPath(ctx, 432, 84, 36, 24, 5)
+    ctx.fillStyle = 'rgba(252,247,236,0.94)'
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(40,54,48,0.5)'
+    ctx.lineWidth = 1.2
+    ctx.stroke()
+    ctx.fillStyle = 'rgba(40,54,48,0.8)'
+    ctx.font = '600 11px "PingFang SC", "Microsoft YaHei", sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('−  +', 450, 101)
+    ctx.restore()
   }
 
   private drawAtmosphere(ctx: CanvasRenderingContext2D) {
@@ -1091,13 +1182,20 @@ export class MacroRenderer {
     }
   }
 
-  private drawPours(ctx: CanvasRenderingContext2D) {
+  private drawPours(ctx: CanvasRenderingContext2D, style: PourStyle) {
     for (const pour of this.pours) {
       const raw = clamp((this.time - pour.start) / pour.duration, 0, 1)
       const enter = easeOutCubic(Math.min(1, raw / 0.22))
       const leave = raw > 0.78 ? 1 - (raw - 0.78) / 0.22 : 1
       const alpha = clamp(leave, 0, 1) * enter
       if (alpha <= 0.01) continue
+      // 气体是充进球形瓶的，烧杯场景里没有对应的动画
+      if (pour.kind === 'gas') continue
+
+      if (style === 'lab') {
+        this.drawLabPour(ctx, pour, alpha)
+        continue
+      }
 
       const liquidTop = this.getLiquidTop(this.volume)
       ctx.save()
@@ -1205,6 +1303,153 @@ export class MacroRenderer {
 
       ctx.restore()
     }
+  }
+
+  /**
+   * 关注操作时的取用动作：
+   * 液体沿杯壁缓缓倒入（瓶口靠住杯口、标签朝上），
+   * 指示剂用胶头滴管垂直悬空滴加，固体用药匙送入。
+   */
+  private drawLabPour(ctx: CanvasRenderingContext2D, pour: PourAnimation, alpha: number) {
+    const liquidTop = this.getLiquidTop(this.volume)
+    ctx.save()
+    ctx.globalAlpha = alpha
+
+    if (pour.kind === 'pour') {
+      const mouthX = 352
+      const mouthY = 176
+      ctx.save()
+      ctx.translate(mouthX, mouthY)
+      ctx.rotate(-0.52)
+      roundRectPath(ctx, -17, -104, 34, 88, 9)
+      const bottle = ctx.createLinearGradient(-17, 0, 17, 0)
+      bottle.addColorStop(0, 'rgba(248,252,251,0.93)')
+      bottle.addColorStop(0.45, 'rgba(219,235,236,0.82)')
+      bottle.addColorStop(1, 'rgba(243,249,248,0.93)')
+      ctx.fillStyle = bottle
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(86,121,126,0.7)'
+      ctx.lineWidth = 1.4
+      ctx.stroke()
+
+      ctx.save()
+      roundRectPath(ctx, -17, -104, 34, 88, 9)
+      ctx.clip()
+      ctx.globalAlpha = alpha * 0.45
+      ctx.fillStyle = pour.color
+      ctx.fillRect(-17, -62, 34, 46)
+      ctx.restore()
+
+      // 标签朝上，对应“标签向着手心”
+      ctx.fillStyle = 'rgba(252,248,238,0.96)'
+      roundRectPath(ctx, -14, -94, 28, 30, 3)
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(120,104,78,0.26)'
+      ctx.lineWidth = 1
+      ctx.stroke()
+      ctx.fillStyle = 'rgba(90,80,62,0.42)'
+      ctx.fillRect(-10, -88, 20, 1.6)
+      ctx.fillRect(-10, -80, 14, 1.6)
+
+      roundRectPath(ctx, -8, -18, 16, 19, 3)
+      ctx.fillStyle = 'rgba(246,251,250,0.92)'
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(86,121,126,0.7)'
+      ctx.stroke()
+      ctx.restore()
+
+      // 液流贴着内壁流下
+      ctx.strokeStyle = withAlpha(pour.color, 0.8)
+      ctx.lineWidth = 4.2
+      ctx.lineCap = 'round'
+      ctx.beginPath()
+      ctx.moveTo(mouthX - 2, mouthY + 2)
+      ctx.quadraticCurveTo(340, mouthY + 34, 328, mouthY + 72)
+      ctx.lineTo(328, Math.max(mouthY + 76, liquidTop + 3))
+      ctx.stroke()
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)'
+      ctx.lineWidth = 1.2
+      ctx.beginPath()
+      ctx.moveTo(mouthX - 5, mouthY + 4)
+      ctx.quadraticCurveTo(337, mouthY + 36, 325, mouthY + 72)
+      ctx.stroke()
+    } else if (pour.kind === 'drop') {
+      const x = 470
+      const tipY = 160
+      ctx.save()
+      // 胶头
+      ctx.beginPath()
+      ctx.ellipse(x, 96, 13, 18, 0, 0, Math.PI * 2)
+      ctx.fillStyle = 'rgba(198,84,84,0.82)'
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(150,54,54,0.5)'
+      ctx.lineWidth = 1
+      ctx.stroke()
+      // 玻璃管
+      roundRectPath(ctx, x - 4, 110, 8, tipY - 110, 3)
+      ctx.fillStyle = 'rgba(246,252,251,0.72)'
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(96,128,133,0.6)'
+      ctx.stroke()
+      // 管内液体
+      ctx.fillStyle = pour.color
+      ctx.globalAlpha = alpha * 0.7
+      roundRectPath(ctx, x - 2.4, tipY - 16, 4.8, 14, 2)
+      ctx.fill()
+      ctx.restore()
+
+      // 悬空滴落
+      for (let i = 0; i < 3; i += 1) {
+        const phase = (this.time * 1.1 + i / 3) % 1
+        const y = tipY + 4 + phase * Math.max(8, liquidTop - tipY - 6)
+        ctx.globalAlpha = alpha * (1 - phase * 0.5)
+        ctx.fillStyle = pour.color
+        ctx.beginPath()
+        ctx.ellipse(x, y, 3.4, 5.4, 0, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.globalAlpha = alpha
+    } else {
+      // 药匙：斜持在杯口上方，固体落入杯中
+      const x = 470
+      ctx.save()
+      ctx.translate(x, 138)
+      ctx.rotate(-0.34)
+      ctx.strokeStyle = 'rgba(105,120,122,0.85)'
+      ctx.lineWidth = 3
+      ctx.lineCap = 'round'
+      ctx.beginPath()
+      ctx.moveTo(-96, -26)
+      ctx.lineTo(6, 4)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.ellipse(16, 8, 13, 7, 0.1, 0, Math.PI * 2)
+      ctx.fillStyle = 'rgba(222,230,229,0.9)'
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(105,120,122,0.7)'
+      ctx.lineWidth = 1.2
+      ctx.stroke()
+      ctx.fillStyle = pour.color
+      for (let i = 0; i < 6; i += 1) {
+        ctx.beginPath()
+        ctx.arc(10 + (i % 3) * 5, 6 + Math.floor(i / 3) * 4, 2.4, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.restore()
+
+      const rand = mulberry32(pour.seed)
+      for (let i = 0; i < 9; i += 1) {
+        const px = 470 + (rand() - 0.5) * 26
+        const py = 158 + rand() * 40 + ((this.time * 60) % 60)
+        ctx.globalAlpha = alpha * 0.85
+        ctx.fillStyle = pour.color
+        ctx.beginPath()
+        ctx.arc(px, py, 1.8 + rand() * 2.4, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    }
+
+    ctx.restore()
   }
 
   private drawEmptyHint(ctx: CanvasRenderingContext2D) {

@@ -790,6 +790,211 @@ export const REACTIONS: Reaction[] = [
     phenomenon: '浅绿色沉淀逐渐溶解，溶液变为浅绿色。',
     effects: { thermal: 'exo' },
   },
+  {
+    id: 'cuoh2-heat',
+    reactants: [{ speciesId: 'cuoh2', coeff: 1 }],
+    products: [
+      { speciesId: 'cuo', coeff: 1 },
+      { speciesId: 'h2o', coeff: 1 },
+    ],
+    operation: 'heat',
+    priority: 58,
+    durationMs: 3200,
+    display: {
+      molecular: molecular([part('Cu(OH)2', 1, 's')], [part('CuO', 1, 's'), part('H2O')], '△'),
+      ionic: ionic(
+        [['cuoh2', 1]],
+        [
+          ['cuo', 1],
+          ['h2o', 1],
+        ],
+      ),
+    },
+    phenomenon: '蓝色沉淀受热分解，逐渐变成黑色的氧化铜。',
+    effects: { precipitate: '#2E2A26' },
+  },
+  {
+    id: 'water-electrolysis',
+    reactants: [{ speciesId: 'h2o', coeff: 2 }],
+    products: [
+      { speciesId: 'h2', coeff: 2 },
+      { speciesId: 'o2', coeff: 1 },
+    ],
+    operation: 'electrolysis',
+    maxExtent: 0.002,
+    once: true,
+    priority: 40,
+    durationMs: 5200,
+    display: {
+      molecular: molecular(
+        [part('H2O', 2)],
+        [part('H2', 2, 'g'), part('O2', 1, 'g')],
+        '通电',
+      ),
+      ionic: ionic(
+        [['h2o', 2]],
+        [
+          ['h2', 2],
+          ['o2', 1],
+        ],
+      ),
+    },
+    phenomenon: '两个电极上都有气泡产生，负极气体体积约为正极的两倍。',
+    effects: { gas: 'h2' },
+  },
+
+  // ── 球形瓶里的燃烧实验：点燃之后才会发生 ─────────────────────────
+  // 球形瓶是密封的概念容器，产物气体留在瓶内，可以继续参与下一步反应。
+  {
+    id: 'mg-o2',
+    reactants: [
+      { speciesId: 'mg', coeff: 2 },
+      { speciesId: 'o2', coeff: 1 },
+    ],
+    products: [{ speciesId: 'mgo', coeff: 2 }],
+    operation: 'ignite',
+    priority: 90,
+    durationMs: 3000,
+    deltaH: -350,
+    display: {
+      molecular: molecular(
+        [part('Mg', 2, 's'), part('O2', 1, 'g')],
+        [part('MgO', 2, 's')],
+        '点燃',
+      ),
+    },
+    phenomenon: '镁条剧烈燃烧，发出耀眼的白光，瓶内留下白色固体。',
+    effects: { precipitate: '#F4F2EA', thermal: 'exo', flame: 'white' },
+  },
+  {
+    id: 'p-o2',
+    reactants: [
+      { speciesId: 'p', coeff: 4 },
+      { speciesId: 'o2', coeff: 5 },
+    ],
+    products: [{ speciesId: 'p2o5', coeff: 2 }],
+    operation: 'ignite',
+    priority: 88,
+    durationMs: 3600,
+    deltaH: -400,
+    display: {
+      molecular: molecular(
+        [part('P', 4, 's'), part('O2', 5, 'g')],
+        [part('P2O5', 2, 's')],
+        '点燃',
+      ),
+    },
+    phenomenon: '红磷剧烈燃烧，瓶内充满白烟，冷却后瓶壁上附着白色固体。',
+    effects: { precipitate: '#F2EFE6', thermal: 'exo', flame: 'orange' },
+  },
+  {
+    id: 'mg-co2',
+    reactants: [
+      { speciesId: 'mg', coeff: 2 },
+      { speciesId: 'co2', coeff: 1 },
+    ],
+    products: [
+      { speciesId: 'mgo', coeff: 2 },
+      { speciesId: 'c', coeff: 1 },
+    ],
+    operation: 'ignite',
+    priority: 87,
+    durationMs: 3200,
+    deltaH: -300,
+    display: {
+      molecular: molecular(
+        [part('Mg', 2, 's'), part('CO2', 1, 'g')],
+        [part('MgO', 2, 's'), part('C', 1, 's')],
+        '点燃',
+      ),
+    },
+    phenomenon: '镁在二氧化碳中继续燃烧，瓶壁出现白色固体和黑色碳粒。',
+    effects: { precipitate: '#3A3630', thermal: 'exo', flame: 'white' },
+  },
+  {
+    id: 'h2-o2',
+    reactants: [
+      { speciesId: 'h2', coeff: 2 },
+      { speciesId: 'o2', coeff: 1 },
+    ],
+    products: [{ speciesId: 'h2o', coeff: 2 }],
+    operation: 'ignite',
+    priority: 86,
+    durationMs: 3000,
+    deltaH: -80,
+    display: {
+      molecular: molecular(
+        [part('H2', 2, 'g'), part('O2', 1, 'g')],
+        [part('H2O', 2)],
+        '点燃',
+      ),
+    },
+    phenomenon: '发出爆鸣声，瓶内出现淡蓝色火焰，瓶壁上凝结出水雾。',
+    effects: { condensation: true, thermal: 'exo', flame: 'blue' },
+  },
+  {
+    id: 'c-o2',
+    reactants: [
+      { speciesId: 'c', coeff: 1 },
+      { speciesId: 'o2', coeff: 1 },
+    ],
+    products: [{ speciesId: 'co2', coeff: 1 }],
+    operation: 'ignite',
+    priority: 84,
+    durationMs: 3400,
+    deltaH: -200,
+    display: {
+      molecular: molecular(
+        [part('C', 1, 's'), part('O2', 1, 'g')],
+        [part('CO2', 1, 'g')],
+        '点燃',
+      ),
+    },
+    phenomenon: '木炭在氧气中剧烈燃烧，发出白光，生成的气体使澄清石灰水变浑浊。',
+    effects: { gas: 'CO2', thermal: 'exo', flame: 'orange' },
+  },
+  {
+    id: 'co-o2',
+    reactants: [
+      { speciesId: 'co', coeff: 2 },
+      { speciesId: 'o2', coeff: 1 },
+    ],
+    products: [{ speciesId: 'co2', coeff: 2 }],
+    operation: 'ignite',
+    priority: 82,
+    durationMs: 2800,
+    deltaH: -90,
+    display: {
+      molecular: molecular(
+        [part('CO', 2, 'g'), part('O2', 1, 'g')],
+        [part('CO2', 2, 'g')],
+        '点燃',
+      ),
+    },
+    phenomenon: '一氧化碳燃烧，发出蓝色火焰，生成二氧化碳。',
+    effects: { gas: 'CO2', thermal: 'exo', flame: 'blue' },
+  },
+  {
+    id: 's-o2',
+    reactants: [
+      { speciesId: 's', coeff: 1 },
+      { speciesId: 'o2', coeff: 1 },
+    ],
+    products: [{ speciesId: 'so2', coeff: 1 }],
+    operation: 'ignite',
+    priority: 80,
+    durationMs: 3400,
+    deltaH: -200,
+    display: {
+      molecular: molecular(
+        [part('S', 1, 's'), part('O2', 1, 'g')],
+        [part('SO2', 1, 'g')],
+        '点燃',
+      ),
+    },
+    phenomenon: '硫在氧气中燃烧，发出明亮的蓝紫色火焰，生成有刺激性气味的气体。',
+    effects: { gas: 'SO2', thermal: 'exo', flame: 'violet' },
+  },
 ]
 
 export const REACTIONS_BY_ID: Record<string, Reaction> = Object.fromEntries(

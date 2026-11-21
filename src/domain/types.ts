@@ -24,20 +24,20 @@ export interface CompositionEntry {
   moles: number
 }
 
-export type ReagentCategory = '溶液' | '酸' | '碱' | '固体' | '指示剂' | '其他'
+export type ReagentCategory = '溶液' | '酸' | '碱' | '固体' | '气体' | '指示剂' | '其他'
 
 export interface Reagent {
   id: string
   name: string
   formula: string
   category: ReagentCategory
-  /** 液体加入量（mL）；固体为 0 */
+  /** 液体加入量（mL）；固体与气体为 0 */
   volumeMl: number
   concentrationM?: number
   /** 一次加入所对应的物质的量 */
   addedMoles: number
   composition: CompositionEntry[]
-  addAnimation: 'pour' | 'solid' | 'drop'
+  addAnimation: 'pour' | 'solid' | 'drop' | 'gas'
   color: string
   note?: string
 }
@@ -63,13 +63,29 @@ export interface ReactionEffects {
   colorFrom?: string
   colorTo?: string
   thermal?: 'exo' | 'endo'
+  /** 燃烧火焰的主色，用于球形瓶里的火焰辉光 */
+  flame?: 'orange' | 'blue' | 'violet' | 'white'
+  /** 产物水在瓶壁上凝结成水雾（氢气燃烧这类反应） */
+  condensation?: boolean
 }
+
+/** 容器形态：球形瓶是概念容器（密封），烧杯是真实仪器（敞开） */
+export type VesselKind = 'sphere' | 'beaker'
+
+/** 需要人（学生）动手完成的装置操作，未开启时相关反应不会发生 */
+export type OperationKind = 'heat' | 'ignite' | 'electrolysis'
 
 export interface Reaction {
   id: string
   reactants: { speciesId: string; coeff: number }[]
   products: { speciesId: string; coeff: number }[]
   catalyst?: string
+  /** 需要的外部操作，例如加热、通电、点燃 */
+  operation?: OperationKind
+  /** 单次演示允许的最大反应进度（mol），用于电解这类原料过量的场景 */
+  maxExtent?: number
+  /** 做完一次后不再自动重复，直到重新加入试剂 */
+  once?: boolean
   /** 数值越大越优先；用于处理竞争反应 */
   priority: number
   durationMs: number
@@ -77,7 +93,8 @@ export interface Reaction {
   deltaH?: number
   display: {
     molecular: EquationDisplay
-    ionic: EquationDisplay
+    /** 气相反应（燃烧等）没有离子方程式 */
+    ionic?: EquationDisplay
   }
   phenomenon: string
   effects?: ReactionEffects
@@ -96,16 +113,40 @@ export interface ActiveReactionView {
   reaction: Reaction
 }
 
+/** 物种进入烧杯的途径：随试剂加入，或由反应生成 */
+export type SpeciesOrigin = 'reagent' | 'product'
+
 export interface ContentView {
   species: Species
   moles: number
   concentrationM: number
   suspendedMoles: number
   sedimentMoles: number
+  origin: SpeciesOrigin
+}
+
+/**
+ * 以“化学式”为单位的物质账目，对应分子方程式里的反应物 / 生成物。
+ * 溶液中真实存在的是离子，这里只是把试剂与反应按分子式重新记账，用于容器旁标注。
+ */
+export interface CompoundView {
+  /** 归一化后的化学式，作为唯一键 */
+  key: string
+  formula: string
+  name: string
+  moles: number
+  color: string
+  phase: Phase
+  /** 分子方程式中标注的聚集状态，用于 ↓ / ↑ */
+  state?: 's' | 'g'
+  origin: SpeciesOrigin
 }
 
 export interface LabSnapshot {
   contents: ContentView[]
+  compounds: CompoundView[]
+  /** 当前容器形态 */
+  vessel: VesselKind
   volumeMl: number
   maxVolumeMl: number
   temperatureC: number
@@ -113,12 +154,20 @@ export interface LabSnapshot {
   solutionColor: string
   turbidity: number
   turbidityColor: string
+  /** 瓶内气体总物质的量（mol） */
+  gasMoles: number
+  /** 瓶内气体压强（kPa），球形瓶按理想气体估算 */
+  pressureKPa: number
   activeReaction: ActiveReactionView | null
   lastReactionId: string | null
   log: LogEntry[]
   indicators: string[]
   gases: { speciesId: string; moles: number }[]
   canAdd: Record<string, boolean>
+  /** 已开启的装置操作 */
+  operations: OperationKind[]
+  /** 当前体系可以进行的装置操作，用于在界面上给出按钮 */
+  availableOperations: OperationKind[]
 }
 
 export interface AddResult {

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { BeakerStage } from '../components/BeakerStage'
+import { OperationPanel } from '../components/OperationPanel'
 import { Controls } from '../components/Controls'
 import { ObservationLog } from '../components/ObservationLog'
 import { PresetBar } from '../components/PresetBar'
@@ -82,6 +83,7 @@ export function App() {
 
         <aside className="info-column">
           <ReactionPanel />
+          <OperationPanel />
           <SystemPanel />
           <ObservationLog />
           <p className="app-note">

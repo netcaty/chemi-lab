@@ -135,8 +135,14 @@ class SoundEngine {
     return buffer
   }
 
-  playAdd(kind: 'pour' | 'solid' | 'drop'): void {
+  playAdd(kind: 'pour' | 'solid' | 'drop' | 'gas'): void {
     if (!this.ready()) return
+    if (kind === 'gas') {
+      // 充气：一段逐渐变亮的噪声，像气瓶阀门放气
+      this.noise(0.9, 'bandpass', 720, 0.06, 1500, 0, 1.4)
+      this.tone(320, 0.5, 'sine', 0.03, 520, 0.05)
+      return
+    }
     if (kind === 'pour') {
       this.noise(0.6, 'lowpass', 1100, 0.075, 260, 0, 1.2)
       this.tone(190, 0.22, 'sine', 0.045, 120)

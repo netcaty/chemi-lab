@@ -71,6 +71,13 @@ export function SystemPanel() {
         </div>
       </div>
 
+      {snapshot.gasMoles > 1e-4 ? (
+        <p className="system-gas-line">
+          瓶内气体 {formatMoles(snapshot.gasMoles)}
+          <span className="system-gas-pressure">气压 {snapshot.pressureKPa.toFixed(0)} kPa</span>
+        </p>
+      ) : null}
+
       {isEmpty ? (
         <div className="empty-state compact">
           <p className="empty-title">体系为空</p>
@@ -86,6 +93,8 @@ export function SystemPanel() {
               if (tags.length === 0) tags.push('沉淀')
             } else if (species.phase === 's') {
               tags.push('固体')
+            } else if (species.phase === 'g') {
+              tags.push('气体')
             } else if (species.kind === 'indicator') {
               tags.push('指示剂')
             }
@@ -118,7 +127,7 @@ export function SystemPanel() {
             )
           })}
 
-          {snapshot.gases.length > 0 ? (
+          {snapshot.gases.length > 0 && snapshot.vessel === 'beaker' ? (
             <div className="gas-block">
               <div className="gas-title">已逸出气体</div>
               {snapshot.gases.map((gas) => {

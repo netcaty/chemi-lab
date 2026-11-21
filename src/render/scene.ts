@@ -6,6 +6,8 @@ import { REAGENTS_BY_ID } from '../domain/reagents'
 import type { EngineEvent } from '../domain/types'
 import { MacroRenderer } from './macro'
 import { MicroRenderer } from './micro'
+import { OperationRenderer } from './operation'
+import { SphereRenderer } from './sphere'
 import {
   MICRO,
   SCENE_HEIGHT,
@@ -15,7 +17,8 @@ import {
   sceneTransform,
 } from './theme'
 
-export type SceneView = 'macro' | 'micro'
+export type SceneView = 'reaction' | 'operation' | 'micro'
+export type MacroScene = 'reaction' | 'operation'
 
 function withAlpha(hex: string, alpha: number): string {
   const { r, g, b } = hexToRgb(hex)
@@ -28,8 +31,12 @@ export class SceneRenderer {
   private engine: LabEngine
   private macro = new MacroRenderer()
   private micro = new MicroRenderer()
+  private operation = new OperationRenderer()
+  private sphere = new SphereRenderer()
   private blend = 0
-  private targetView: SceneView = 'macro'
+  private targetView: SceneView = 'reaction'
+  private macroScene: MacroScene = 'reaction'
+  private sceneBlend = 0
   private running = false
   private raf = 0
   private lastTime = 0
@@ -72,6 +79,9 @@ export class SceneRenderer {
 
   setView(view: SceneView) {
     this.targetView = view
+    if (view !== 'micro') {
+      this.macroScene = view
+    }
   }
 
   private loop = (now: number) => {
@@ -84,14 +94,24 @@ export class SceneRenderer {
     this.playSounds(events)
     this.macro.handleEvents(events)
     this.micro.handleEvents(events)
+    this.operation.handleEvents(events)
+    this.sphere.handleEvents(events)
 
     this.macro.update(dt, this.engine.state)
     this.micro.update(dt, this.engine.state)
+    this.operation.update(dt, this.engine.state)
+    this.sphere.update(dt, this.engine.state)
 
     const target = this.targetView === 'micro' ? 1 : 0
     this.blend += (target - this.blend) * Math.min(1, dt * 5.8)
     if (Math.abs(target - this.blend) < 0.001) {
       this.blend = target
+    }
+
+    const targetScene = this.macroScene === 'operation' ? 1 : 0
+    this.sceneBlend += (targetScene - this.sceneBlend) * Math.min(1, dt * 6.2)
+    if (Math.abs(targetScene - this.sceneBlend) < 0.001) {
+      this.sceneBlend = targetScene
     }
 
     this.render()
@@ -125,6 +145,44 @@ export class SceneRenderer {
     }
   }
 
+  /** 关注反应 / 关注操作两个宏观场景之间的溶解过渡 */
+  private drawMacroWorld() {
+    if (this.sceneBlend <= 0.001) {
+      this.drawReactionScene()
+      return
+    }
+    if (this.sceneBlend >= 0.999) {
+      this.drawOperationScene()
+      return
+    }
+    this.drawReactionScene()
+    this.ctx.save()
+    this.ctx.globalAlpha = this.sceneBlend
+    this.drawOperationScene()
+    this.ctx.restore()
+  }
+
+  /** 关注反应：概念容器球形瓶；万一体系仍是烧杯，就退回原来的烧杯场景 */
+  private drawReactionScene() {
+    const state = this.engine.state
+    if (state.vessel === 'sphere') {
+      this.sphere.draw(this.ctx, state)
+      return
+    }
+    this.macro.draw(this.ctx, state)
+  }
+
+  /**
+   * 操作视图 = 铁架台 / 石棉网 / 酒精灯等装置，中间复用同一套容器与液体绘制，
+   * 所以两边的液面、颜色、沉淀、气泡完全一致。
+   */
+  private drawOperationScene() {
+    const state = this.engine.state
+    this.operation.drawBack(this.ctx, state)
+    this.macro.drawVessel(this.ctx, state, 'lab')
+    this.operation.drawFront(this.ctx, state)
+  }
+
   private render() {
     if (this.cssWidth <= 0 || this.cssHeight <= 0) return
     const { scale, offsetX, offsetY } = sceneTransform(this.cssWidth, this.cssHeight, this.dpr)
@@ -140,7 +198,9 @@ export class SceneRenderer {
       this.dpr * offsetY,
     )
 
-    this.macro.draw(this.ctx, this.engine.state)
+    // 已经完全切到微观视图时不再绘制宏观场景：
+    // 一来省一次整帧绘制，二来避免量筒刻度之类的低位元素在深色背景边缘漏出来
+    if (this.blend < 0.999) this.drawMacroWorld()
 
     if (this.blend > 0.001) {
       const eased = easeInOutCubic(clamp(this.blend, 0, 1))
@@ -154,8 +214,10 @@ export class SceneRenderer {
             ? '#8FC5FF'
             : '#FFB36A')
 
+      // 完全切到微观后要把宏观场景彻底盖住，否则操作视图里的铁架台、
+      // 量筒会以 7% 的透明度残留在深色背景上
       this.ctx.save()
-      this.ctx.globalAlpha = 0.93 * eased
+      this.ctx.globalAlpha = eased >= 0.999 ? 1 : 0.93 * eased
       this.ctx.fillStyle = '#08120F'
       this.ctx.fillRect(0, 0, SCENE_WIDTH, SCENE_HEIGHT)
       this.ctx.restore()

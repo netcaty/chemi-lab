@@ -43,22 +43,28 @@ export function ReactionPanel() {
           <div className="equation-block">
             <div className="equation-label">分子方程式</div>
             <EquationView display={reaction.display.molecular} />
-            <div className="equation-label">离子方程式</div>
-            <EquationView display={reaction.display.ionic} />
+            {reaction.display.ionic ? (
+              <>
+                <div className="equation-label">离子方程式</div>
+                <EquationView display={reaction.display.ionic} />
+              </>
+            ) : null}
           </div>
 
           <div className="reaction-foot">
             <span className="reaction-tag">
-              {reaction.effects?.gas
-                ? '生成气体'
-                : reaction.effects?.precipitate
-                  ? '生成沉淀'
-                  : reaction.effects?.thermal === 'exo'
-                    ? '放热反应'
-                    : '溶液变化'}
+              {reaction.effects?.flame
+                ? '燃烧反应'
+                : reaction.effects?.gas
+                  ? '生成气体'
+                  : reaction.effects?.precipitate
+                    ? '生成沉淀'
+                    : reaction.effects?.thermal === 'exo'
+                      ? '放热反应'
+                      : '溶液变化'}
             </span>
             <span className="reaction-foot-text">
-              {active ? '观察烧杯中的变化，或切换到微观视图' : '可以继续加入试剂'}
+              {active ? '观察瓶内的变化，或切换到微观视图' : '可以继续加入试剂'}
             </span>
           </div>
         </>
@@ -77,7 +83,7 @@ export function ReactionPanel() {
             </svg>
           </div>
           <p className="empty-title">还没有发生反应</p>
-          <p className="empty-text">把两种试剂加进同一个烧杯，反应会自动开始。</p>
+          <p className="empty-text">把试剂加进同一个容器，反应就会开始。</p>
         </div>
       )}
     </section>

@@ -79,6 +79,33 @@ function indicatorReagent(
   }
 }
 
+/**
+ * 往球形瓶里充入一种气体。
+ * 球形瓶按 1 L 计，40 mmol 气体在常温下约等于 1 个大气压，加两次就是 2 atm。
+ */
+function gasReagent(
+  id: string,
+  name: string,
+  formula: string,
+  speciesId: string,
+  color: string,
+  note?: string,
+): Reagent {
+  const moles = 0.04
+  return {
+    id,
+    name,
+    formula,
+    category: '气体',
+    volumeMl: 0,
+    addedMoles: moles,
+    composition: [{ speciesId, moles }],
+    addAnimation: 'gas',
+    color,
+    note,
+  }
+}
+
 export const REAGENTS: Reagent[] = [
   // 盐溶液
   solution('cuso4', '硫酸铜溶液', 'CuSO4', '#2E7BD6', { cu2: 0.005, so4: 0.005 }, {
@@ -128,6 +155,17 @@ export const REAGENTS: Reagent[] = [
   solidReagent('cuo', '氧化铜', 'CuO', 'cuo', 0.01, '#2E2A26'),
   solidReagent('mno2', '二氧化锰', 'MnO2', 'mno2', 0.005, '#3A3630', '催化剂'),
 
+  // 燃烧用固体
+  solidReagent('phosphorus', '红磷', 'P', 'p', 0.01, '#C0392B', '着火点低，燃烧生成大量白烟'),
+  solidReagent('sulfur', '硫粉', 'S', 's', 0.01, '#E3C63C', '在氧气中燃烧呈蓝紫色火焰'),
+  solidReagent('charcoal', '木炭', 'C', 'c', 0.01, '#2B2B2B', '在氧气中燃烧发白光'),
+
+  // 气体（只能加入球形瓶）
+  gasReagent('o2', '氧气', 'O2', 'o2', '#D8EEF5', '支持燃烧，带火星木条复燃'),
+  gasReagent('h2', '氢气', 'H2', 'h2', '#E8F4F8', '可燃，点燃前需要验纯'),
+  gasReagent('co2', '二氧化碳', 'CO2', 'co2', '#DCE8E8', '不燃烧也不支持燃烧'),
+  gasReagent('co', '一氧化碳', 'CO', 'co', '#DDE7E0', '有毒，燃烧发出蓝色火焰'),
+
   // 其他
   solution('h2o2', '过氧化氢溶液', 'H2O2', WATER_TINT, { h2o2: 0.01 }, {
     category: '其他',
@@ -153,4 +191,12 @@ export function getReagent(reagentId: string): Reagent {
   return reagent
 }
 
-export const REAGENT_CATEGORIES: ReagentCategory[] = ['溶液', '酸', '碱', '固体', '指示剂', '其他']
+export const REAGENT_CATEGORIES: ReagentCategory[] = [
+  '溶液',
+  '酸',
+  '碱',
+  '固体',
+  '气体',
+  '指示剂',
+  '其他',
+]

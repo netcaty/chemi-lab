@@ -8,6 +8,9 @@ function reagentMeta(reagent: Reagent): string {
   if (reagent.addAnimation === 'solid') {
     return `固体 · ${(reagent.addedMoles * 1000).toFixed(0)} mmol`
   }
+  if (reagent.addAnimation === 'gas') {
+    return `气体 · ${(reagent.addedMoles * 1000).toFixed(0)} mmol`
+  }
   if (reagent.addAnimation === 'drop') {
     return '滴加 · 指示剂'
   }
@@ -37,7 +40,7 @@ export function ReagentShelf() {
         </div>
         <span className="shelf-count">{REAGENTS.length}</span>
       </div>
-      <p className="shelf-sub">点击试剂，把它加入烧杯</p>
+      <p className="shelf-sub">点击试剂，把它加入容器</p>
 
       <div className="shelf-scroll">
         {groups.map((group) => (
@@ -56,7 +59,13 @@ export function ReagentShelf() {
                     type="button"
                     onClick={() => addReagent(reagent.id)}
                     disabled={!enabled}
-                    title={enabled ? `加入${reagent.name}` : '烧杯已满，请先重置实验'}
+                    title={
+                      enabled
+                        ? `加入${reagent.name}`
+                        : reagent.addAnimation === 'gas'
+                          ? '气体只能充入球形瓶，请切换到「关注反应」'
+                          : '烧杯已满，请先重置实验'
+                    }
                     style={{ '--reagent-color': reagent.color } as CSSProperties}
                   >
                     <span className={`vial vial-${reagent.addAnimation}`}>

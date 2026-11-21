@@ -28,10 +28,11 @@ describe('化学数据完整性', () => {
   })
 
   it('分子方程式中的化学式都能被解析', () => {
-    const displays: EquationDisplay[] = REACTIONS.flatMap((reaction) => [
-      reaction.display.molecular,
-      reaction.display.ionic,
-    ])
+    const displays: EquationDisplay[] = REACTIONS.flatMap((reaction) =>
+      [reaction.display.molecular, reaction.display.ionic].filter(
+        (display): display is EquationDisplay => Boolean(display),
+      ),
+    )
     for (const display of displays) {
       for (const part of [...display.left, ...display.right]) {
         expect(() => parseFormula(part.formula), part.formula).not.toThrow()

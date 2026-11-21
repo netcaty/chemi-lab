@@ -52,6 +52,7 @@ interface ReactionSite {
 const AQ_SCALE = 10000
 const PRECIPITATE_SCALE = 8000
 const BULK_SCALE = 4000
+const GAS_SCALE = 900
 const MAX_PARTICLES = 560
 
 export class MicroRenderer {
@@ -224,13 +225,16 @@ export class MicroRenderer {
 
     const isIon = species.kind === 'ion'
     const isBulk = species.phase === 's' && !species.isPrecipitate
+    const isGas = species.phase === 'g'
     const r = isBulk
       ? 10 + this.rand() * 8
       : species.isPrecipitate
         ? 4.2 + this.rand() * 2.6
-        : isIon
-          ? 6.2 + this.rand() * 2.4
-          : 7.4 + this.rand() * 2.2
+        : isGas
+          ? 4.8 + this.rand() * 1.8
+          : isIon
+            ? 6.2 + this.rand() * 2.4
+            : 7.4 + this.rand() * 2.2
 
     return {
       id: this.nextId++,
@@ -347,6 +351,9 @@ export class MicroRenderer {
         count = clamp(Math.round(moles * AQ_SCALE), 1, 90)
       } else if (species.phase === 's') {
         count = clamp(Math.round(moles * BULK_SCALE), 1, 6)
+      } else if (species.phase === 'g') {
+        // 瓶子里的气体分子：40 mmol 大约画出 36 个
+        count = clamp(Math.round(moles * GAS_SCALE), 1, 36)
       }
       if (count > 0) targets.set(speciesId, count)
     }
