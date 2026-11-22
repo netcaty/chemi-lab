@@ -72,15 +72,23 @@ export interface ReactionEffects {
 /** 容器形态：球形瓶是概念容器（密封），烧杯是真实仪器（敞开） */
 export type VesselKind = 'sphere' | 'beaker'
 
-/** 需要人（学生）动手完成的装置操作，未开启时相关反应不会发生 */
-export type OperationKind = 'heat' | 'ignite' | 'electrolysis'
+/**
+ * 反应条件：需要人（学生）动手给出的外部条件，未开启时相关反应不会发生。
+ * 四个条件互斥——同一个容器只能处在一种加热状态里。
+ */
+export type OperationKind = 'ignite' | 'heat' | 'highHeat' | 'electrolysis'
 
 export interface Reaction {
   id: string
   reactants: { speciesId: string; coeff: number }[]
   products: { speciesId: string; coeff: number }[]
   catalyst?: string
-  /** 需要的外部操作，例如加热、通电、点燃 */
+  /**
+   * 没有催化剂时的反应速率倍率。
+   * 氯酸钾这类物质不是“没有二氧化锰就不分解”，而是分解得极慢，用这个字段表达。
+   */
+  slowWithoutCatalyst?: number
+  /** 需要的外部条件，例如点燃、加热、高温、通电 */
   operation?: OperationKind
   /** 单次演示允许的最大反应进度（mol），用于电解这类原料过量的场景 */
   maxExtent?: number

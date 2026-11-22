@@ -88,13 +88,17 @@ interface LabelGroupProps {
 function LabelGroup({ role, title, items, hidden }: LabelGroupProps) {
   const rows = usePresence(items, EXIT_MS)
   if (rows.length === 0 && hidden === 0) return null
+  // 一侧被完全消耗时，头标立刻收掉，只留芯片播完退场动画
+  const showHead = items.length > 0 || hidden > 0
 
   return (
     <div className={`stage-label-group is-${role}`}>
-      <div className="stage-label-head">
-        <span className="stage-label-head-dot" aria-hidden="true" />
-        <span className="stage-label-head-text">{title}</span>
-      </div>
+      {showHead ? (
+        <div className="stage-label-head">
+          <span className="stage-label-head-dot" aria-hidden="true" />
+          <span className="stage-label-head-text">{title}</span>
+        </div>
+      ) : null}
       <ul className="stage-label-list">
         {rows.map((row) => (
           <li

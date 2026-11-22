@@ -5,6 +5,7 @@ import {
   pressureKPaOf,
   type EngineState,
 } from '../domain/engine'
+import { isHeating } from '../domain/operations'
 import { REACTIONS_BY_ID } from '../domain/reactions'
 import { REAGENTS_BY_ID } from '../domain/reagents'
 import { getSpecies } from '../domain/species'
@@ -670,9 +671,25 @@ export class SphereRenderer {
 
   private drawBulkSolids(ctx: CanvasRenderingContext2D, state: EngineState) {
     const radius = SPHERE.innerRadius
+    // 固体被灼烧时的红热：酒精灯能到 420 °C，喷灯到 900 °C 左右
+    const hot = clamp((this.temperature - 260) / 520, 0, 1)
+    if (hot > 0.02) {
+      const pileY = SPHERE.cy + radius - 14
+      ctx.save()
+      ctx.globalCompositeOperation = 'lighter'
+      const glow = ctx.createRadialGradient(SPHERE.cx, pileY, 2, SPHERE.cx, pileY, 76)
+      glow.addColorStop(0, `rgba(255,152,72,${0.42 * hot})`)
+      glow.addColorStop(0.45, `rgba(255,102,48,${0.18 * hot})`)
+      glow.addColorStop(1, 'rgba(255,102,48,0)')
+      ctx.fillStyle = glow
+      ctx.fillRect(SPHERE.cx - 86, pileY - 60, 172, 104)
+      ctx.restore()
+    }
     for (const [speciesId, moles] of state.amounts) {
       const species = getSpecies(speciesId)
       if (species.phase !== 's' || species.isPrecipitate || moles <= 1e-9) continue
+      const chipColor =
+        hot > 0.02 ? this.mix(species.color, '#FF6E3C', hot * 0.58) : species.color
       const count = clamp(Math.round(moles * 620), 1, 5)
       const phase = hashString(speciesId) % 628 / 100
       for (let i = 0; i < count; i += 1) {
@@ -685,9 +702,9 @@ export class SphereRenderer {
         ctx.translate(x, y)
         ctx.rotate(Math.sin(phase + i * 2) * 0.4)
         roundRectPath(ctx, -w / 2, -h / 2, w, h, 2.4)
-        ctx.fillStyle = withAlpha(species.color, 0.92)
+        ctx.fillStyle = withAlpha(chipColor, 0.92)
         ctx.fill()
-        ctx.strokeStyle = 'rgba(28,42,35,0.16)'
+        ctx.strokeStyle = hot > 0.02 ? 'rgba(120,40,16,0.24)' : 'rgba(28,42,35,0.16)'
         ctx.lineWidth = 0.8
         ctx.stroke()
         ctx.restore()
@@ -937,43 +954,85 @@ export class SphereRenderer {
   }
 
   private drawHeatSource(ctx: CanvasRenderingContext2D, state: EngineState) {
-    if (!state.operations.has('heat') || this.volume < 0.5) return
-    const baseY = SPHERE.cy + SPHERE.radius + 6
+    if (!isHeating(state.operations)) return
+    // 酒精灯与酒精喷灯的区别：火焰更宽更高、焰心偏蓝、底部多一圈喷口
+    const high = state.operations.has('highHeat')
+    // 火焰放在球体下方，只让焰尖舔到球底，避免挡住瓶里的固体
+    const baseY = SPHERE.cy + SPHERE.radius + 40
     const flicker = 0.9 + Math.sin(this.time * 9.3) * 0.08 + Math.sin(this.time * 21.7) * 0.05
-    const height = 42 * flicker
+    const height = (high ? 46 : 32) * flicker
+    const halfWidth = high ? 27 : 21
+    const glowRadius = high ? 116 : 88
+    const glowAlpha = high ? 0.42 : 0.32
     ctx.save()
-    const glow = ctx.createRadialGradient(SPHERE.cx, baseY, 4, SPHERE.cx, baseY, 88)
-    glow.addColorStop(0, 'rgba(255,168,84,0.32)')
-    glow.addColorStop(0.55, 'rgba(255,168,84,0.1)')
+
+    const glow = ctx.createRadialGradient(SPHERE.cx, baseY, 4, SPHERE.cx, baseY, glowRadius)
+    glow.addColorStop(0, `rgba(255,168,84,${glowAlpha})`)
+    glow.addColorStop(0.55, `rgba(255,168,84,${glowAlpha * 0.32})`)
     glow.addColorStop(1, 'rgba(255,168,84,0)')
     ctx.globalCompositeOperation = 'screen'
     ctx.fillStyle = glow
-    ctx.fillRect(SPHERE.cx - 120, baseY - 110, 240, 150)
+    ctx.fillRect(SPHERE.cx - glowRadius - 40, baseY - glowRadius - 30, (glowRadius + 40) * 2, glowRadius + 60)
     ctx.globalCompositeOperation = 'source-over'
+
     const outer = ctx.createLinearGradient(0, baseY, 0, baseY - height)
-    outer.addColorStop(0, 'rgba(255,154,64,0.9)')
-    outer.addColorStop(0.55, 'rgba(255,190,96,0.7)')
+    outer.addColorStop(0, high ? 'rgba(255,140,52,0.95)' : 'rgba(255,154,64,0.9)')
+    outer.addColorStop(0.55, high ? 'rgba(255,214,120,0.78)' : 'rgba(255,190,96,0.7)')
     outer.addColorStop(1, 'rgba(255,236,180,0.05)')
     ctx.fillStyle = outer
     ctx.beginPath()
     ctx.moveTo(SPHERE.cx, baseY - height)
     ctx.bezierCurveTo(
-      SPHERE.cx + 22,
+      SPHERE.cx + halfWidth,
       baseY - height * 0.55,
-      SPHERE.cx + 18,
+      SPHERE.cx + halfWidth * 0.82,
       baseY - 6,
       SPHERE.cx,
       baseY,
     )
     ctx.bezierCurveTo(
-      SPHERE.cx - 18,
+      SPHERE.cx - halfWidth * 0.82,
       baseY - 6,
-      SPHERE.cx - 22,
+      SPHERE.cx - halfWidth,
       baseY - height * 0.55,
       SPHERE.cx,
       baseY - height,
     )
     ctx.fill()
+
+    // 焰心：喷灯的焰心偏蓝白，说明温度更高
+    const core = ctx.createLinearGradient(0, baseY - height * 0.7, 0, baseY)
+    core.addColorStop(0, high ? 'rgba(196,226,255,0.9)' : 'rgba(255,246,214,0.85)')
+    core.addColorStop(1, high ? 'rgba(120,170,255,0.35)' : 'rgba(255,236,180,0.4)')
+    ctx.fillStyle = core
+    ctx.beginPath()
+    ctx.moveTo(SPHERE.cx, baseY - height * 0.62)
+    ctx.bezierCurveTo(
+      SPHERE.cx + halfWidth * 0.36,
+      baseY - height * 0.34,
+      SPHERE.cx + halfWidth * 0.3,
+      baseY - 4,
+      SPHERE.cx,
+      baseY - 1,
+    )
+    ctx.bezierCurveTo(
+      SPHERE.cx - halfWidth * 0.3,
+      baseY - 4,
+      SPHERE.cx - halfWidth * 0.36,
+      baseY - height * 0.34,
+      SPHERE.cx,
+      baseY - height * 0.62,
+    )
+    ctx.fill()
+
+    if (high) {
+      // 喷灯口：一圈深色金属，火焰从里面喷出来
+      ctx.fillStyle = 'rgba(56,62,66,0.9)'
+      roundRectPath(ctx, SPHERE.cx - 17, baseY - 3, 34, 9, 3)
+      ctx.fill()
+      ctx.fillStyle = 'rgba(120,130,136,0.85)'
+      ctx.fillRect(SPHERE.cx - 12, baseY - 3, 24, 2)
+    }
     ctx.restore()
   }
 
@@ -1170,21 +1229,26 @@ export class SphereRenderer {
     // 这样瓶侧的仪表和画面底部的读数条永远是同一个数
     const gasMoles = gasMolesOf(state)
     const pressure = pressureKPaOf(state)
+    const hasLiquid = state.volumeMl >= 0.5
     ctx.save()
     ctx.textAlign = 'center'
     ctx.fillStyle = 'rgba(28,42,35,0.8)'
     ctx.font = '600 14px "PingFang SC", "Microsoft YaHei", sans-serif'
     ctx.fillText(
-      `${state.volumeMl.toFixed(0)} mL`,
+      hasLiquid
+        ? `${state.volumeMl.toFixed(0)} mL`
+        : state.amounts.size > 0
+          ? '干态 · 无液体'
+          : '0 mL',
       SPHERE.cx,
-      SPHERE.floorShadowY + 34,
+      SPHERE.floorShadowY + 46,
     )
     ctx.fillStyle = 'rgba(28,42,35,0.36)'
     ctx.font = '500 10px "PingFang SC", "Microsoft YaHei", sans-serif'
     ctx.fillText(
       `球形瓶容量 ${MAX_VOLUME_ML} mL · 概念容器`,
       SPHERE.cx,
-      SPHERE.floorShadowY + 50,
+      SPHERE.floorShadowY + 62,
     )
 
     const rows: { label: string; value: string; tone?: string }[] = [
@@ -1197,12 +1261,27 @@ export class SphereRenderer {
         tone: '#2F6B60',
       })
     }
-    const ph = state.ph
-    rows.push({
-      label: '酸碱度',
-      value: `pH ${ph.toFixed(1)}`,
-      tone: ph < 6.5 ? '#C65454' : ph > 7.5 ? '#2C6BA8' : '#2F7A5F',
-    })
+    // 干烧体系没有溶液，pH 读数没有意义，只留温度与气压
+    if (hasLiquid) {
+      const ph = state.ph
+      rows.push({
+        label: '酸碱度',
+        value: `pH ${ph.toFixed(1)}`,
+        tone: ph < 6.5 ? '#C65454' : ph > 7.5 ? '#2C6BA8' : '#2F7A5F',
+      })
+    } else if (state.temperatureC > 120) {
+      // 干烧也要分清是“固体被灼烧”还是“气体在燃烧”，读数才不会误标
+      const hasBulkSolid = [...state.amounts].some(([speciesId, moles]) => {
+        const species = getSpecies(speciesId)
+        return species.phase === 's' && !species.isPrecipitate && moles > 1e-9
+      })
+      const burning = Boolean(state.active?.reaction.effects?.flame)
+      rows.push({
+        label: '状态',
+        value: hasBulkSolid ? '固体灼烧' : burning ? '气体燃烧' : '高温气相',
+        tone: '#B4581F',
+      })
+    }
 
     ctx.textAlign = 'left'
     let y = 452

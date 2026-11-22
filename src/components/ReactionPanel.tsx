@@ -1,4 +1,5 @@
 import { REACTIONS_BY_ID } from '../domain/reactions'
+import { getSpecies } from '../domain/species'
 import { useLabStore } from '../state/labStore'
 import { EquationView } from './EquationView'
 
@@ -7,6 +8,7 @@ export function ReactionPanel() {
   const active = snapshot.activeReaction
   const reaction = active?.reaction ?? (snapshot.lastReactionId ? REACTIONS_BY_ID[snapshot.lastReactionId] : null)
   const progress = active ? active.progress : reaction ? 1 : 0
+  const catalyst = reaction?.catalyst ? getSpecies(reaction.catalyst).formula : undefined
 
   return (
     <section className="card reaction-card" aria-live="polite">
@@ -42,7 +44,7 @@ export function ReactionPanel() {
 
           <div className="equation-block">
             <div className="equation-label">分子方程式</div>
-            <EquationView display={reaction.display.molecular} />
+            <EquationView display={reaction.display.molecular} catalyst={catalyst} />
             {reaction.display.ionic ? (
               <>
                 <div className="equation-label">离子方程式</div>

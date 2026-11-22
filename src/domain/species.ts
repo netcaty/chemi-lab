@@ -116,6 +116,14 @@ export const SPECIES: Species[] = [
   solid('c', 'C', '木炭', '#2B2B2B'),
   solid('p2o5', 'P2O5', '五氧化二磷', '#F2EFE6', true),
   solid('mgo', 'MgO', '氧化镁', '#F4F2EA', true),
+  solid('fe3o4', 'Fe3O4', '四氧化三铁', '#26262A'),
+
+  // 加热 / 高温分解用的固体
+  solid('kmno4', 'KMnO4', '高锰酸钾', '#5B2A6B'),
+  solid('k2mno4', 'K2MnO4', '锰酸钾', '#1F4D3A'),
+  solid('kclo3', 'KClO3', '氯酸钾', '#EFEDE2'),
+  solid('kcl', 'KCl', '氯化钾', '#F0EEE6'),
+  solid('cao', 'CaO', '氧化钙', '#F5F2E8'),
 
   // 气体
   gas('o2', 'O2', '氧气', '#D8EEF5'),

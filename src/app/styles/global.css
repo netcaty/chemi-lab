@@ -968,6 +968,23 @@ button:focus-visible {
   animation: pulse 1.4s infinite;
 }
 
+/* 条件栏：四个条件常显，当前体系用不上的置灰，鼠标悬停给出原因 */
+.operation-bar.is-conditions .operation-btn {
+  font-family: var(--font-mono);
+  letter-spacing: 0.01em;
+}
+
+.operation-btn:disabled {
+  border-color: rgba(120, 112, 96, 0.16);
+  background: rgba(240, 236, 226, 0.55);
+  color: rgba(70, 78, 72, 0.34);
+  cursor: not-allowed;
+}
+
+.operation-btn:disabled .operation-btn-dot {
+  background: rgba(120, 126, 120, 0.28);
+}
+
 /* ---------- 操作要领卡片 ---------- */
 
 .operation-card .operation-hint {
@@ -1443,6 +1460,15 @@ button:focus-visible {
 }
 
 .equation-condition {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.equation-catalyst {
+  margin-top: 1px;
   color: var(--muted);
   font-family: var(--font-mono);
   font-size: 8px;

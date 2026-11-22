@@ -90,13 +90,17 @@ export function BeakerStage() {
         : 'is-idle'
   const isMacro = view !== 'micro'
 
+  const solidOnly = snapshot.volumeMl < 0.5 && snapshot.contents.length > 0
+
   const hint =
     view === 'reaction'
       ? '点击左侧试剂加入球形瓶，气体与固体都能放进去'
       : view === 'operation'
         ? snapshot.gasMoles > 1e-4
           ? '气体留在球形瓶里，烧杯只演示溶液部分的实验操作'
-          : '装置已按实验规范摆放，加试剂时注意沿壁倾倒与滴管悬空'
+          : solidOnly
+            ? '固体实验请在「关注反应」的球形瓶里演示，烧杯只演示溶液操作'
+            : '装置已按实验规范摆放，加试剂时注意沿壁倾倒与滴管悬空'
         : '粒子是教学示意，颜色与种类与宏观体系保持同步'
 
   const legend = [...snapshot.contents]
@@ -209,10 +213,13 @@ export function BeakerStage() {
           <strong>{snapshot.temperatureC.toFixed(1)}</strong>
           <span className="readout-unit">°C</span>
         </span>
-        <span className="readout-chip">
-          <span className="readout-label">pH</span>
-          <strong>{snapshot.ph.toFixed(1)}</strong>
-        </span>
+        {/* 干烧体系里没有溶液，pH 读数没有意义 */}
+        {solidOnly ? null : (
+          <span className="readout-chip">
+            <span className="readout-label">pH</span>
+            <strong>{snapshot.ph.toFixed(1)}</strong>
+          </span>
+        )}
       </div>
 
       <div className="stage-bottom">

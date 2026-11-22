@@ -159,6 +159,12 @@ export const REAGENTS: Reagent[] = [
   solidReagent('phosphorus', '红磷', 'P', 'p', 0.01, '#C0392B', '着火点低，燃烧生成大量白烟'),
   solidReagent('sulfur', '硫粉', 'S', 's', 0.01, '#E3C63C', '在氧气中燃烧呈蓝紫色火焰'),
   solidReagent('charcoal', '木炭', 'C', 'c', 0.01, '#2B2B2B', '在氧气中燃烧发白光'),
+  solidReagent('fe_wire', '细铁丝', 'Fe', 'fe', 0.01, '#8A8F94', '在氧气中剧烈燃烧，火星四射'),
+
+  // 加热 / 高温实验用固体
+  solidReagent('cu', '铜片', 'Cu', 'cu', 0.01, '#B5653A', '红色金属，加热后表面变黑'),
+  solidReagent('kmno4', '高锰酸钾', 'KMnO4', 'kmno4', 0.01, '#5B2A6B', '紫黑色固体，受热分解制氧气'),
+  solidReagent('kclo3', '氯酸钾', 'KClO3', 'kclo3', 0.01, '#EFEDE2', '白色固体，加热时需二氧化锰催化'),
 
   // 气体（只能加入球形瓶）
   gasReagent('o2', '氧气', 'O2', 'o2', '#D8EEF5', '支持燃烧，带火星木条复燃'),

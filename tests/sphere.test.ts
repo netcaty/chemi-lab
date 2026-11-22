@@ -69,8 +69,13 @@ describe('球形瓶里的燃烧实验', () => {
     expect(moles(engine, 'p')).toBeLessThan(1e-6)
     expect(moles(engine, 'p2o5')).toBeCloseTo(0.005, 6)
     expect(moles(engine, 'o2')).toBeCloseTo(0.0275, 4)
-    // 消耗掉一部分氧气，瓶内气压随之下降
-    expect(snapshot.pressureKPa).toBeLessThan(80)
+    // 燃烧放热，瓶内气体受热膨胀，气压先升上去
+    expect(snapshot.temperatureC).toBeGreaterThan(300)
+    expect(snapshot.pressureKPa).toBeGreaterThan(101)
+
+    // 冷却回室温后才能读出“氧气被消耗掉”的压降
+    run(engine, 20)
+    expect(engine.getSnapshot().pressureKPa).toBeLessThan(80)
 
     const labels = buildStageLabels(snapshot)
     expect(formulas(labels.products)).toContain('P2O5')

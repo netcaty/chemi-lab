@@ -6,7 +6,7 @@ import {
   normalizeFormula,
   reagentCompoundMoles,
 } from './compounds'
-import { OPERATION_META } from './operations'
+import { EXCLUSIVE_OPERATIONS, OPERATION_META } from './operations'
 import { computePH, indicatorAppearance } from './ph'
 import { REACTIONS } from './reactions'
 import { REAGENTS, REAGENTS_BY_ID } from './reagents'
@@ -34,8 +34,18 @@ const BASE_WATER_COLOR = '#DDEEF0'
 const TURBIDITY_FACTOR = 2200
 const SETTLE_RATE = 0.34
 const AMBIENT_TEMPERATURE = 25
+/** 液体加热的上限：水浴沸腾后不会继续升温 */
 const HEATED_TEMPERATURE = 92
-const HEAT_RATE = 0.06
+/** 酒精灯外焰约 500 °C，坩埚里的固体能灼烧到这个量级 */
+const SOLID_HEATED_TEMPERATURE = 420
+/** 酒精喷灯可以把固体烧到 900 °C 左右 */
+const SOLID_HIGH_HEAT_TEMPERATURE = 900
+/** 每秒向目标温度收敛的比例：几秒钟就能看到固体烧红 */
+const HEAT_RATE = 0.45
+/** 燃烧时温度向火焰温度收敛的速度 */
+const FLAME_HEAT_RATE = 0.6
+/** 燃烧放热把体系带到的量级；不是精确的绝热火焰温度 */
+const FLAME_TEMPERATURE = 650
 const GAS_CONSTANT = 8.314
 const EPS = 1e-9
 
@@ -44,6 +54,8 @@ export interface ActiveReactionState {
   totalExtent: number
   extent: number
   rate: number
+  /** 缺少催化剂时的降速倍率 */
+  rateScale: number
   startedAt: number
 }
 
@@ -178,6 +190,10 @@ export class LabEngine {
   setOperation(kind: OperationKind, on: boolean): void {
     if (on === this.state.operations.has(kind)) return
     if (on) {
+      // 四个条件互斥：点上酒精喷灯，就不该同时“燃着酒精灯”
+      for (const other of EXCLUSIVE_OPERATIONS) {
+        if (other !== kind) this.state.operations.delete(other)
+      }
       this.state.operations.add(kind)
     } else {
       this.state.operations.delete(kind)
@@ -267,11 +283,21 @@ export class LabEngine {
     if (dt <= 0) return
 
     this.state.timeSec += dt
-    this.state.temperatureC +=
-      (AMBIENT_TEMPERATURE - this.state.temperatureC) * Math.min(0.25, 0.04 * dt)
-    if (this.state.operations.has('heat') && this.state.volumeMl > 0) {
-      this.state.temperatureC +=
-        (HEATED_TEMPERATURE - this.state.temperatureC) * Math.min(0.2, HEAT_RATE * dt)
+    const burning = Boolean(this.state.active?.reaction.effects?.flame)
+    const target = this.temperatureTarget(burning)
+    if (target === null) {
+      // 牛顿冷却：温差越大掉得越快，灼烧结束后能明显看到温度回落
+      const delta = this.state.temperatureC - AMBIENT_TEMPERATURE
+      const coolRate = 0.015 + Math.abs(delta) * 0.0009
+      this.state.temperatureC -= delta * Math.min(0.3, coolRate * dt)
+    } else {
+      // 有热源（或正在燃烧）时，体系向目标温度收敛
+      const rate = burning
+        ? FLAME_HEAT_RATE
+        : this.state.operations.has('highHeat')
+          ? HEAT_RATE * 1.2
+          : HEAT_RATE
+      this.state.temperatureC += (target - this.state.temperatureC) * Math.min(0.25, rate * dt)
     }
 
     this.settle(dt)
@@ -284,6 +310,25 @@ export class LabEngine {
     }
 
     this.recomputeDerived()
+  }
+
+  /**
+   * 受热体系的目标温度。
+   * 有液体时受沸点限制（92 °C）；固体干烧能到酒精灯外焰的温度，
+   * 换酒精喷灯再往上提一个档。
+   * 正在燃烧的反应自身就是热源，温度直接到火焰的量级。
+   */
+  private temperatureTarget(burning: boolean): number | null {
+    const candidates: number[] = []
+    const hasLiquid = this.state.volumeMl > 0
+    if (this.state.operations.has('highHeat')) {
+      candidates.push(hasLiquid ? 100 : SOLID_HIGH_HEAT_TEMPERATURE)
+    } else if (this.state.operations.has('heat')) {
+      candidates.push(hasLiquid ? HEATED_TEMPERATURE : SOLID_HEATED_TEMPERATURE)
+    }
+    if (burning) candidates.push(FLAME_TEMPERATURE)
+    if (candidates.length === 0) return null
+    return Math.max(...candidates)
   }
 
   private settle(dt: number): void {
@@ -302,7 +347,8 @@ export class LabEngine {
       // 需要加热 / 通电的反应必须先完成对应操作
       if (reaction.operation && !this.state.operations.has(reaction.operation)) return false
       if (reaction.once && this.state.completed.has(reaction.id)) return false
-      if (!this.hasEnough(reaction.catalyst, 1)) return false
+      // 没有催化剂：允许降速进行的（如氯酸钾）继续，其余直接不反应
+      if (!this.hasEnough(reaction.catalyst, 1) && !reaction.slowWithoutCatalyst) return false
       return reaction.reactants.every((entry) =>
         this.hasEnough(entry.speciesId, entry.coeff),
       )
@@ -321,12 +367,14 @@ export class LabEngine {
     }
     if (extent <= EPS) return
 
+    const hasCatalyst = this.hasEnough(reaction.catalyst, 1)
     const durationSec = Math.max(0.1, reaction.durationMs / 1000)
     this.state.active = {
       reaction,
       totalExtent: extent,
       extent: 0,
       rate: extent / durationSec,
+      rateScale: hasCatalyst ? 1 : (reaction.slowWithoutCatalyst ?? 1),
       startedAt: this.state.timeSec,
     }
     this.state.lastReactionId = reaction.id
@@ -353,7 +401,7 @@ export class LabEngine {
       return
     }
 
-    let step = Math.min(remaining, active.rate * dt)
+    let step = Math.min(remaining, active.rate * active.rateScale * dt)
     for (const entry of active.reaction.reactants) {
       const available = this.state.amounts.get(entry.speciesId) ?? 0
       step = Math.min(step, available / entry.coeff)
@@ -403,8 +451,10 @@ export class LabEngine {
     if (active.reaction.deltaH) {
       const heatJ = -active.reaction.deltaH * step * 1000
       const massG = Math.max(this.state.volumeMl, 20)
+      // 溶液体系受沸点限制；干烧的固体可以烧到很高的温度
+      const cap = this.state.volumeMl > 0 ? 100 : 1200
       this.state.temperatureC = Math.min(
-        100,
+        cap,
         Math.max(0, this.state.temperatureC + heatJ / (massG * 4.18)),
       )
     }

@@ -1,5 +1,6 @@
 import { blendHexColors, darkenHex, hexToRgb, lightenHex, mixHex } from '../domain/color'
 import { MAX_VOLUME_ML, type EngineState } from '../domain/engine'
+import { isHeating } from '../domain/operations'
 import { REACTIONS_BY_ID } from '../domain/reactions'
 import { REAGENTS_BY_ID } from '../domain/reagents'
 import { SPECIES_BY_ID, getSpecies } from '../domain/species'
@@ -455,7 +456,7 @@ export class MacroRenderer {
     if (state.operations.has('electrolysis')) {
       this.drawElectrodes(ctx)
     }
-    if (state.operations.has('heat') && this.volume > 0.5) {
+    if (isHeating(state.operations)) {
       const flicker = 0.9 + Math.sin(this.time * 9.3) * 0.08 + Math.sin(this.time * 21.7) * 0.04
       const baseY = BEAKER.bottom + 2
       const height = 46 * flicker

@@ -1,5 +1,6 @@
 import { hexToRgb } from '../domain/color'
 import { MAX_VOLUME_ML, type EngineState } from '../domain/engine'
+import { isHeating } from '../domain/operations'
 import type { EngineEvent } from '../domain/types'
 import { BEAKER, PALETTE, SCENE_WIDTH, clamp } from './theme'
 
@@ -80,7 +81,7 @@ export class OperationRenderer {
   update(dt: number, state: EngineState) {
     this.time += dt
     this.temperature += (state.temperatureC - this.temperature) * Math.min(1, dt * 3.4)
-    const target = state.operations.has('heat') ? 1 : 0
+    const target = isHeating(state.operations) ? 1 : 0
     this.flame += (target - this.flame) * Math.min(1, dt * 5.4)
     if (Math.abs(target - this.flame) < 0.002) this.flame = target
     this.stir = Math.max(0, this.stir - dt * 0.55)

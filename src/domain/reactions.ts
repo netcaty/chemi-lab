@@ -608,7 +608,7 @@ export const REACTIONS: Reaction[] = [
     durationMs: 4500,
     deltaH: -98,
     display: {
-      molecular: molecular([part('H2O2', 2)], [part('H2O', 2), part('O2', 1, 'g')], 'MnO2'),
+      molecular: molecular([part('H2O2', 2)], [part('H2O', 2), part('O2', 1, 'g')]),
       ionic: ionic([['h2o2', 2]], [
         ['h2o', 2],
         ['o2', 1],
@@ -801,7 +801,7 @@ export const REACTIONS: Reaction[] = [
     priority: 58,
     durationMs: 3200,
     display: {
-      molecular: molecular([part('Cu(OH)2', 1, 's')], [part('CuO', 1, 's'), part('H2O')], '△'),
+      molecular: molecular([part('Cu(OH)2', 1, 's')], [part('CuO'), part('H2O')], 'Δ 加热'),
       ionic: ionic(
         [['cuoh2', 1]],
         [
@@ -859,7 +859,7 @@ export const REACTIONS: Reaction[] = [
     display: {
       molecular: molecular(
         [part('Mg', 2, 's'), part('O2', 1, 'g')],
-        [part('MgO', 2, 's')],
+        [part('MgO', 2)],
         '点燃',
       ),
     },
@@ -880,7 +880,7 @@ export const REACTIONS: Reaction[] = [
     display: {
       molecular: molecular(
         [part('P', 4, 's'), part('O2', 5, 'g')],
-        [part('P2O5', 2, 's')],
+        [part('P2O5', 2)],
         '点燃',
       ),
     },
@@ -904,7 +904,7 @@ export const REACTIONS: Reaction[] = [
     display: {
       molecular: molecular(
         [part('Mg', 2, 's'), part('CO2', 1, 'g')],
-        [part('MgO', 2, 's'), part('C', 1, 's')],
+        [part('MgO', 2), part('C', 1)],
         '点燃',
       ),
     },
@@ -994,6 +994,140 @@ export const REACTIONS: Reaction[] = [
     },
     phenomenon: '硫在氧气中燃烧，发出明亮的蓝紫色火焰，生成有刺激性气味的气体。',
     effects: { gas: 'SO2', thermal: 'exo', flame: 'violet' },
+  },
+
+  // ── 加热 / 高温类实验：条件不同，现象与产物也不同 ─────────────────
+  {
+    id: 'fe-o2',
+    reactants: [
+      { speciesId: 'fe', coeff: 3 },
+      { speciesId: 'o2', coeff: 2 },
+    ],
+    products: [{ speciesId: 'fe3o4', coeff: 1 }],
+    operation: 'ignite',
+    priority: 92,
+    durationMs: 3800,
+    deltaH: -1118,
+    display: {
+      molecular: molecular(
+        [part('Fe', 3, 's'), part('O2', 2, 'g')],
+        [part('Fe3O4', 1)],
+        '点燃',
+      ),
+    },
+    phenomenon: '细铁丝在氧气中剧烈燃烧，火星四射，瓶底留下黑色的四氧化三铁。',
+    effects: { thermal: 'exo', flame: 'orange' },
+  },
+  {
+    id: 'cu-o2',
+    reactants: [
+      { speciesId: 'cu', coeff: 2 },
+      { speciesId: 'o2', coeff: 1 },
+    ],
+    products: [{ speciesId: 'cuo', coeff: 2 }],
+    operation: 'heat',
+    priority: 70,
+    durationMs: 4400,
+    deltaH: -157,
+    display: {
+      molecular: molecular(
+        [part('Cu', 2, 's'), part('O2', 1, 'g')],
+        [part('CuO', 2)],
+        'Δ 加热',
+      ),
+    },
+    phenomenon: '红色的铜片表面逐渐变黑，生成黑色的氧化铜。',
+    effects: { thermal: 'exo' },
+  },
+  {
+    id: 'kmno4-heat',
+    reactants: [{ speciesId: 'kmno4', coeff: 2 }],
+    products: [
+      { speciesId: 'k2mno4', coeff: 1 },
+      { speciesId: 'mno2', coeff: 1 },
+      { speciesId: 'o2', coeff: 1 },
+    ],
+    operation: 'heat',
+    priority: 76,
+    durationMs: 5400,
+    deltaH: -130,
+    display: {
+      molecular: molecular(
+        [part('KMnO4', 2, 's')],
+        [part('K2MnO4', 1), part('MnO2', 1), part('O2', 1, 'g')],
+        'Δ 加热',
+      ),
+    },
+    phenomenon: '紫黑色固体受热分解，放出氧气，试管口可收集到使木条复燃的气体。',
+    effects: { gas: 'o2' },
+  },
+  {
+    id: 'kclo3-heat',
+    reactants: [{ speciesId: 'kclo3', coeff: 2 }],
+    products: [
+      { speciesId: 'kcl', coeff: 2 },
+      { speciesId: 'o2', coeff: 3 },
+    ],
+    catalyst: 'mno2',
+    slowWithoutCatalyst: 0.05,
+    operation: 'heat',
+    priority: 74,
+    durationMs: 4200,
+    deltaH: -89,
+    display: {
+      molecular: molecular(
+        [part('KClO3', 2, 's')],
+        [part('KCl', 2), part('O2', 3, 'g')],
+        'Δ 加热',
+      ),
+    },
+    phenomenon: '加入二氧化锰后迅速放出大量氧气；不加催化剂时只是零星冒泡，分解得很慢。',
+    effects: { gas: 'o2' },
+  },
+  {
+    id: 'caco3-high',
+    reactants: [{ speciesId: 'caco3', coeff: 1 }],
+    products: [
+      { speciesId: 'cao', coeff: 1 },
+      { speciesId: 'co2', coeff: 1 },
+    ],
+    operation: 'highHeat',
+    priority: 78,
+    durationMs: 5400,
+    deltaH: 178,
+    display: {
+      molecular: molecular(
+        [part('CaCO3', 1, 's')],
+        [part('CaO', 1), part('CO2', 1, 'g')],
+        '高温',
+      ),
+    },
+    phenomenon: '石灰石在高温下分解，生成白色的生石灰并放出二氧化碳。',
+    effects: { gas: 'CO2', thermal: 'endo' },
+  },
+  {
+    id: 'c-cuo',
+    reactants: [
+      { speciesId: 'c', coeff: 1 },
+      { speciesId: 'cuo', coeff: 2 },
+    ],
+    products: [
+      { speciesId: 'cu', coeff: 2 },
+      { speciesId: 'co2', coeff: 1 },
+    ],
+    operation: 'highHeat',
+    priority: 80,
+    durationMs: 4800,
+    deltaH: 58,
+    display: {
+      molecular: molecular(
+        [part('C', 1, 's'), part('CuO', 2, 's')],
+        [part('Cu', 2), part('CO2', 1, 'g')],
+        '高温',
+      ),
+    },
+    phenomenon: '黑色粉末逐渐变成红色，木炭把氧化铜还原成铜，同时放出二氧化碳。',
+    effects: { gas: 'CO2' },
   },
 ]
 

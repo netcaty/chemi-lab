@@ -1,4 +1,4 @@
-import { OPERATION_META } from '../domain/operations'
+import { OPERATION_META, isHeating } from '../domain/operations'
 import { useLabStore } from '../state/labStore'
 
 interface OperationNote {
@@ -48,9 +48,11 @@ export function OperationPanel() {
 
   if (view !== 'operation') return null
 
-  const heatOn = snapshot.operations.includes('heat')
+  const heatOn = isHeating(snapshot.operations)
   const powerOn = snapshot.operations.includes('electrolysis')
-  const needHeat = snapshot.availableOperations.includes('heat')
+  const needHeat =
+    snapshot.availableOperations.includes('heat') ||
+    snapshot.availableOperations.includes('highHeat')
   const needPower = snapshot.availableOperations.includes('electrolysis')
 
   let hint = '按编号检查装置：铁架台固定牢靠，石棉网、温度计位置正确后再加试剂。'
