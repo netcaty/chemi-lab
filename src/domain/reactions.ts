@@ -940,6 +940,8 @@ export const REACTIONS: Reaction[] = [
     ],
     products: [{ speciesId: 'co2', coeff: 1 }],
     operation: 'ignite',
+    // 氧气至少和碳一样多（O₂ : C ≥ 1）才谈得上完全燃烧
+    ratioGate: { oxidizer: 'o2', fuel: 'c', min: 1 },
     priority: 84,
     durationMs: 3400,
     deltaH: -200,
@@ -950,8 +952,31 @@ export const REACTIONS: Reaction[] = [
         '点燃',
       ),
     },
-    phenomenon: '木炭在氧气中剧烈燃烧，发出白光，生成的气体使澄清石灰水变浑浊。',
+    phenomenon: '氧气充足，木炭剧烈燃烧发出白光，生成的气体使澄清石灰水变浑浊。',
     effects: { gas: 'CO2', thermal: 'exo', flame: 'orange' },
+  },
+  {
+    id: 'c-o2-co',
+    reactants: [
+      { speciesId: 'c', coeff: 2 },
+      { speciesId: 'o2', coeff: 1 },
+    ],
+    products: [{ speciesId: 'co', coeff: 2 }],
+    operation: 'ignite',
+    // 氧气不足以把碳完全氧化时走这条路径；比例恰好 1 : 1 时让位给完全燃烧
+    ratioGate: { oxidizer: 'o2', fuel: 'c', max: 1 },
+    priority: 83,
+    durationMs: 3200,
+    deltaH: -120,
+    display: {
+      molecular: molecular(
+        [part('C', 2, 's'), part('O2', 1, 'g')],
+        [part('CO', 2, 'g')],
+        '点燃',
+      ),
+    },
+    phenomenon: '氧气不足，木炭燃烧不剧烈，生成无色无味但有毒的一氧化碳。',
+    effects: { gas: 'CO', thermal: 'exo', flame: 'orange' },
   },
   {
     id: 'co-o2',

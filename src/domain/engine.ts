@@ -20,6 +20,7 @@ import type {
   LogEntry,
   OperationKind,
   Phase,
+  RatioGate,
   Reaction,
   Species,
   SpeciesOrigin,
@@ -347,6 +348,8 @@ export class LabEngine {
       // 需要加热 / 通电的反应必须先完成对应操作
       if (reaction.operation && !this.state.operations.has(reaction.operation)) return false
       if (reaction.once && this.state.completed.has(reaction.id)) return false
+      // 氧化剂与可燃物的比例不对，这条路径就不成立（例如氧气不足时不走完全氧化）
+      if (!this.passesRatioGate(reaction.ratioGate)) return false
       // 没有催化剂：允许降速进行的（如氯酸钾）继续，其余直接不反应
       if (!this.hasEnough(reaction.catalyst, 1) && !reaction.slowWithoutCatalyst) return false
       return reaction.reactants.every((entry) =>
@@ -553,12 +556,41 @@ export class LabEngine {
       }
     }
 
+    // 气体账本用于“已收集气体”与气体检验，被后续反应消耗时要同步扣减；
+    // 否则烧光氧气以后，带火星木条还会报告“复燃”。
+    if (species.phase === 'g') {
+      const recorded = this.state.gases.get(speciesId) ?? 0
+      if (recorded > 0) {
+        const left = Math.max(0, recorded - actual)
+        if (left <= 1e-9) {
+          this.state.gases.delete(speciesId)
+        } else {
+          this.state.gases.set(speciesId, left)
+        }
+      }
+    }
+
     return actual
   }
 
   private hasEnough(speciesId: string | undefined, coeff = 1): boolean {
     if (!speciesId) return true
     return (this.state.amounts.get(speciesId) ?? 0) > EPS * coeff
+  }
+
+  /**
+   * 配比门控：用瓶内的物质的量算氧化剂 / 可燃物的摩尔比。
+   * 边界（例如恰好 O₂ : C = 1 : 1）两条路径都成立，交给 priority 决定。
+   */
+  private passesRatioGate(gate: RatioGate | undefined): boolean {
+    if (!gate) return true
+    const fuel = this.state.amounts.get(gate.fuel) ?? 0
+    const oxidizer = this.state.amounts.get(gate.oxidizer) ?? 0
+    if (fuel <= EPS || oxidizer <= EPS) return false
+    const ratio = oxidizer / fuel
+    if (gate.min !== undefined && ratio < gate.min - 1e-9) return false
+    if (gate.max !== undefined && ratio > gate.max + 1e-9) return false
+    return true
   }
 
   private recomputeDerived(): void {

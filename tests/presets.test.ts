@@ -7,8 +7,8 @@ import type { OperationKind } from '../src/domain/types'
 const VALID_OPERATIONS: OperationKind[] = ['ignite', 'heat', 'highHeat', 'electrolysis']
 
 describe('预设实验数据', () => {
-  it('总数不超过 30 个', () => {
-    expect(PRESETS.length).toBeLessThanOrEqual(30)
+  it('总数不超过 32 个', () => {
+    expect(PRESETS.length).toBeLessThanOrEqual(32)
     expect(PRESETS.length).toBeGreaterThan(0)
   })
 

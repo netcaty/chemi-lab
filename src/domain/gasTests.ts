@@ -82,6 +82,48 @@ export function runGasTest(testId: GasTestId, gases: GasSample[]): GasTestResult
     }
   }
 
+  // 点燃：氢气爆鸣，一氧化碳只安静地烧出淡蓝色火焰
+  if (testId === 'ignite') {
+    const hydrogen = gases.find((gas) => gas.speciesId === 'h2')
+    if (hydrogen) {
+      const species = SPECIES_BY_ID.h2
+      return {
+        success: true,
+        gasId: species.id,
+        gasName: species.name,
+        gasFormula: species.formula,
+        title: '淡蓝色火焰 + 爆鸣声',
+        detail: '点燃时产生淡蓝色火焰并发出爆鸣声，说明收集到的气体是氢气（H₂）。实验前应先验纯。',
+        effect: 'flame',
+      }
+    }
+
+    const monoxide = gases.find((gas) => gas.speciesId === 'co')
+    if (monoxide) {
+      const species = SPECIES_BY_ID.co
+      return {
+        success: true,
+        gasId: species.id,
+        gasName: species.name,
+        gasFormula: species.formula,
+        title: '淡蓝色火焰',
+        detail:
+          '气体安静地燃烧，发出淡蓝色火焰、没有爆鸣声，说明收集到的气体是一氧化碳（CO）。CO 无色无味但有毒，检验时要保持通风。',
+        effect: 'flame',
+      }
+    }
+
+    return {
+      success: false,
+      gasId: null,
+      gasName: null,
+      gasFormula: null,
+      title: '现象不符',
+      detail: `${FAILURE_DETAIL.ignite}换一种检验方法试试。`,
+      effect: 'none',
+    }
+  }
+
   const match = gases.find((gas) => gas.speciesId === test.targetGasId)
   if (match) {
     const species = SPECIES_BY_ID[match.speciesId]
@@ -108,25 +150,14 @@ export function runGasTest(testId: GasTestId, gases: GasSample[]): GasTestResult
         effect: 'glow',
       }
     }
-    if (testId === 'limewater') {
-      return {
-        success: true,
-        gasId: species.id,
-        gasName: species.name,
-        gasFormula: species.formula,
-        title: '石灰水变浑浊',
-        detail: '澄清石灰水变浑浊，说明收集到的气体是二氧化碳（CO₂）。',
-        effect: 'milky',
-      }
-    }
     return {
       success: true,
       gasId: species.id,
       gasName: species.name,
       gasFormula: species.formula,
-      title: '淡蓝色火焰 + 爆鸣声',
-      detail: '点燃时产生淡蓝色火焰并发出爆鸣声，说明收集到的气体是氢气（H₂）。实验前应先验纯。',
-      effect: 'flame',
+      title: '石灰水变浑浊',
+      detail: '澄清石灰水变浑浊，说明收集到的气体是二氧化碳（CO₂）。',
+      effect: 'milky',
     }
   }
 

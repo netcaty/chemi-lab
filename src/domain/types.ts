@@ -78,10 +78,28 @@ export type VesselKind = 'sphere' | 'beaker'
  */
 export type OperationKind = 'ignite' | 'heat' | 'highHeat' | 'electrolysis'
 
+/**
+ * 配比门控：瓶内氧化剂与可燃物的摩尔比落在 [min, max] 内，反应才可能发生。
+ * 用来区分“氧气充足”与“氧气不足”两条燃烧路径——同一个可燃物，
+ * 比例不同走不同的反应，而不是靠优先级硬掰。
+ */
+export interface RatioGate {
+  /** 氧化剂（例如 O₂） */
+  oxidizer: string
+  /** 可燃物（例如 C） */
+  fuel: string
+  /** oxidizer / fuel 的下限，含边界 */
+  min?: number
+  /** oxidizer / fuel 的上限，含边界 */
+  max?: number
+}
+
 export interface Reaction {
   id: string
   reactants: { speciesId: string; coeff: number }[]
   products: { speciesId: string; coeff: number }[]
+  /** 需要满足的氧化剂/可燃物比例，未满足时反应不参与匹配 */
+  ratioGate?: RatioGate
   catalyst?: string
   /**
    * 没有催化剂时的反应速率倍率。

@@ -90,8 +90,8 @@ function gasReagent(
   speciesId: string,
   color: string,
   note?: string,
+  moles = 0.04,
 ): Reagent {
-  const moles = 0.04
   return {
     id,
     name,
@@ -168,6 +168,15 @@ export const REAGENTS: Reagent[] = [
 
   // 气体（只能加入球形瓶）
   gasReagent('o2', '氧气', 'O2', 'o2', '#D8EEF5', '支持燃烧，带火星木条复燃'),
+  gasReagent(
+    'o2_low',
+    '少量氧气',
+    'O2',
+    'o2',
+    '#D8EEF5',
+    '只充入 10 mmol，用来演示氧气不足时的不完全燃烧',
+    0.01,
+  ),
   gasReagent('h2', '氢气', 'H2', 'h2', '#E8F4F8', '可燃，点燃前需要验纯'),
   gasReagent('co2', '二氧化碳', 'CO2', 'co2', '#DCE8E8', '不燃烧也不支持燃烧'),
   gasReagent('co', '一氧化碳', 'CO', 'co', '#DDE7E0', '有毒，燃烧发出蓝色火焰'),

@@ -84,15 +84,47 @@ export const PRESETS: Preset[] = [
   },
   {
     id: 'charcoal-burn',
-    name: '木炭燃烧',
-    tagline: '点燃 · C + O₂ → CO₂',
-    description: '木炭在氧气中剧烈燃烧，发出白光，生成的二氧化碳留在瓶内，可用澄清石灰水检验。',
+    name: '木炭充分燃烧',
+    tagline: '点燃 · C + O₂ → CO₂（氧气充足）',
+    description:
+      '球形瓶里先充入一整瓶氧气，木炭剧烈燃烧发出白光，生成的二氧化碳留在瓶内，可用澄清石灰水检验。',
     category: '燃烧与氧气',
     view: 'reaction',
     steps: [
       { reagentId: 'charcoal', delayMs: 300 },
       { reagentId: 'o2', delayMs: 1400 },
       { operation: 'ignite', delayMs: 3200 },
+    ],
+  },
+  {
+    id: 'charcoal-partial-burn',
+    name: '木炭不充分燃烧',
+    tagline: '点燃 · 2C + O₂ → 2CO（氧气不足）',
+    description:
+      '两份木炭只配少量氧气（O₂ : C = 1 : 2），燃烧不剧烈，生成有毒的一氧化碳；用点燃法检验只看到淡蓝色火焰、没有爆鸣声。',
+    category: '燃烧与氧气',
+    view: 'reaction',
+    steps: [
+      { reagentId: 'charcoal', delayMs: 300 },
+      { reagentId: 'charcoal', delayMs: 600 },
+      { reagentId: 'o2_low', delayMs: 1300 },
+      { operation: 'ignite', delayMs: 3000 },
+    ],
+  },
+  {
+    id: 'charcoal-co-reburn',
+    name: '给 CO 补充氧气',
+    tagline: '点燃 · 2CO + O₂ → 2CO₂',
+    description:
+      '不充分燃烧得到的一氧化碳再充入氧气、保持点燃，CO 继续燃烧生成二氧化碳——说明 CO 本身也是可燃物。',
+    category: '燃烧与氧气',
+    view: 'reaction',
+    steps: [
+      { reagentId: 'charcoal', delayMs: 300 },
+      { reagentId: 'charcoal', delayMs: 600 },
+      { reagentId: 'o2_low', delayMs: 1300 },
+      { operation: 'ignite', delayMs: 3000 },
+      { reagentId: 'o2_low', delayMs: 6500 },
     ],
   },
   {
