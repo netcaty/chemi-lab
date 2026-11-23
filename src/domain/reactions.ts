@@ -196,7 +196,7 @@ export const REACTIONS: Reaction[] = [
       { speciesId: 'ca2', coeff: 1 },
       { speciesId: 'co3', coeff: 1 },
     ],
-    products: [{ speciesId: 'caco3', coeff: 1 }],
+    products: [{ speciesId: 'caco3p', coeff: 1 }],
     priority: 68,
     durationMs: 2400,
     deltaH: -12,
@@ -210,10 +210,45 @@ export const REACTIONS: Reaction[] = [
           ['ca2', 1],
           ['co3', 1],
         ],
-        [['caco3', 1]],
+        [['caco3p', 1]],
       ),
     },
     phenomenon: '澄清石灰水变浑浊，产生白色沉淀。',
+    effects: { precipitate: '#EFEDE2', thermal: 'exo' },
+  },
+  {
+    // 检验 CO₂：往瓶里加入澄清石灰水，气体与 Ca(OH)₂ 直接反应
+    id: 'co2-caoh2',
+    reactants: [
+      { speciesId: 'co2', coeff: 1 },
+      { speciesId: 'ca2', coeff: 1 },
+      { speciesId: 'oh', coeff: 2 },
+    ],
+    products: [
+      { speciesId: 'caco3p', coeff: 1 },
+      { speciesId: 'h2o', coeff: 1 },
+    ],
+    priority: 74,
+    durationMs: 2600,
+    deltaH: -30,
+    display: {
+      molecular: molecular(
+        [part('CO2', 1, 'g'), part('Ca(OH)2')],
+        [part('CaCO3', 1, 's'), part('H2O')],
+      ),
+      ionic: ionic(
+        [
+          ['co2', 1],
+          ['ca2', 1],
+          ['oh', 2],
+        ],
+        [
+          ['caco3p', 1],
+          ['h2o', 1],
+        ],
+      ),
+    },
+    phenomenon: '澄清石灰水变浑浊，生成白色碳酸钙沉淀——这就是二氧化碳的检验方法。',
     effects: { precipitate: '#EFEDE2', thermal: 'exo' },
   },
   {
@@ -426,6 +461,77 @@ export const REACTIONS: Reaction[] = [
       ),
     },
     phenomenon: '固体缓慢溶解，产生细小气泡，反应比盐酸温和。',
+    effects: { gas: 'co2', thermal: 'exo' },
+  },
+  {
+    // 悬浊的碳酸钙沉淀遇酸同样溶解，单独成一条，因为沉淀是独立的物种
+    id: 'caco3p-h',
+    reactants: [
+      { speciesId: 'caco3p', coeff: 1 },
+      { speciesId: 'h', coeff: 2 },
+    ],
+    products: [
+      { speciesId: 'ca2', coeff: 1 },
+      { speciesId: 'h2o', coeff: 1 },
+      { speciesId: 'co2', coeff: 1 },
+    ],
+    priority: 90,
+    durationMs: 3000,
+    deltaH: -15,
+    display: {
+      molecular: molecular(
+        [part('CaCO3'), part('HCl', 2)],
+        [part('CaCl2'), part('H2O'), part('CO2', 1, 'g')],
+      ),
+      ionic: ionic(
+        [
+          ['caco3p', 1],
+          ['h', 2],
+        ],
+        [
+          ['ca2', 1],
+          ['h2o', 1],
+          ['co2', 1],
+        ],
+      ),
+    },
+    phenomenon: '浑浊逐渐消失，同时产生气泡——碳酸钙沉淀被盐酸溶解。',
+    effects: { gas: 'co2', thermal: 'exo' },
+  },
+  {
+    id: 'caco3p-ch3cooh',
+    reactants: [
+      { speciesId: 'caco3p', coeff: 1 },
+      { speciesId: 'ch3cooh', coeff: 2 },
+    ],
+    products: [
+      { speciesId: 'ca2', coeff: 1 },
+      { speciesId: 'ch3coo', coeff: 2 },
+      { speciesId: 'h2o', coeff: 1 },
+      { speciesId: 'co2', coeff: 1 },
+    ],
+    priority: 82,
+    durationMs: 3400,
+    deltaH: -10,
+    display: {
+      molecular: molecular(
+        [part('CaCO3'), part('CH3COOH', 2)],
+        [part('Ca(CH3COO)2'), part('H2O'), part('CO2', 1, 'g')],
+      ),
+      ionic: ionic(
+        [
+          ['caco3p', 1],
+          ['ch3cooh', 2],
+        ],
+        [
+          ['ca2', 1],
+          ['ch3coo', 2],
+          ['h2o', 1],
+          ['co2', 1],
+        ],
+      ),
+    },
+    phenomenon: '浑浊缓慢消退，同时冒出细小气泡。',
     effects: { gas: 'co2', thermal: 'exo' },
   },
   {

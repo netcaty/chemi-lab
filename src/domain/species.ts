@@ -29,6 +29,7 @@ function solid(
   name: string,
   color: string,
   isPrecipitate = false,
+  settleScale = 1,
 ): Species {
   return {
     id,
@@ -40,6 +41,7 @@ function solid(
     kind: 'solid',
     phase: 's',
     isPrecipitate,
+    settleScale,
   }
 }
 
@@ -100,6 +102,9 @@ export const SPECIES: Species[] = [
   solid('baso4', 'BaSO4', '硫酸钡', '#F5F3EA', true),
   solid('pbi2', 'PbI2', '碘化铅', '#E8B923', true),
   solid('ag2co3', 'Ag2CO3', '碳酸银', '#E6D9A8', true),
+  // 溶液中生成的碳酸钙：与块状石灰石（caco3）是同一物质，但以细小沉淀出现，
+  // 才能让“澄清石灰水变浑浊”有悬浮颗粒与浊度可画。沉得比一般沉淀慢，浑浊留得住。
+  solid('caco3p', 'CaCO3', '碳酸钙', '#EFEDE2', true, 0.12),
 
   // 块状固体反应物 / 产物
   solid('caco3', 'CaCO3', '碳酸钙', '#EFEDE2'),

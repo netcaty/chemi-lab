@@ -2106,6 +2106,47 @@ button:focus-visible {
   animation: pulse 1.4s infinite;
 }
 
+.gas-empty {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.gas-empty-title {
+  margin: 0 0 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.gas-empty-text {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.75;
+}
+
+.gas-test-kind {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(196, 122, 32, 0.14);
+  color: #9a5b12;
+  font-size: 8px;
+  font-style: normal;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.gas-escaped-note {
+  margin: 10px 0 0;
+  color: var(--faint);
+  font-size: 9px;
+  line-height: 1.7;
+}
+
 .gas-test-grid {
   display: flex;
   flex-direction: column;
@@ -2134,6 +2175,17 @@ button:focus-visible {
   border-color: rgba(36, 87, 214, 0.35);
   background: #fffdf7;
   transform: translateX(2px);
+}
+
+.gas-test-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.gas-test-option:disabled:hover {
+  border-color: var(--line);
+  background: var(--surface-2);
+  transform: none;
 }
 
 .gas-test-icon {
@@ -2311,6 +2363,16 @@ button:focus-visible {
   box-shadow: 0 0 10px 5px rgba(255, 180, 70, 0.55);
   transform: translateY(-50%);
   animation: splint-glow 0.9s infinite alternate;
+}
+
+/* 氧气太少：火星亮一下，不复燃 */
+.test-splint.is-dim::after {
+  width: 8px;
+  height: 8px;
+  right: -3px;
+  background: #f0b062;
+  box-shadow: 0 0 5px 2px rgba(240, 150, 60, 0.35);
+  animation: none;
 }
 
 .test-tube {

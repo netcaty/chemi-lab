@@ -336,7 +336,10 @@ export class LabEngine {
     for (const [speciesId, moles] of this.state.suspended) {
       const species = SPECIES_BY_ID[speciesId]
       if (!species?.isPrecipitate || moles <= EPS) continue
-      const transfer = Math.min(moles, moles * SETTLE_RATE * dt)
+      const transfer = Math.min(
+        moles,
+        moles * SETTLE_RATE * (species.settleScale ?? 1) * dt,
+      )
       if (transfer <= 0) continue
       this.state.suspended.set(speciesId, moles - transfer)
       this.state.sediment.set(speciesId, (this.state.sediment.get(speciesId) ?? 0) + transfer)
@@ -685,6 +688,16 @@ export class LabEngine {
     const gasMoles = gasMolesOf(this.state)
     const pressureKPa = pressureKPaOf(this.state)
 
+    // 瓶里此刻真正存在的气体：充入的 O₂、燃烧后剩下的 O₂、生成的 CO₂ 都在这里。
+    // 检验必须读这份，而不是“生成过什么”的 gases 账本。
+    const vesselGases: { speciesId: string; moles: number }[] = []
+    for (const [speciesId, moles] of this.state.amounts) {
+      if (moles <= 1e-7) continue
+      if (SPECIES_BY_ID[speciesId]?.phase !== 'g') continue
+      vesselGases.push({ speciesId, moles })
+    }
+    vesselGases.sort((a, b) => b.moles - a.moles)
+
     return {
       contents,
       compounds,
@@ -709,6 +722,7 @@ export class LabEngine {
       lastReactionId: this.state.lastReactionId,
       log: [...this.state.log],
       indicators: [...this.state.indicators],
+      vesselGases,
       gases: [...this.state.gases.entries()].map(([speciesId, moles]) => ({ speciesId, moles })),
       canAdd,
       operations: [...this.state.operations],

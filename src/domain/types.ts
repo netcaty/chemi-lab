@@ -16,6 +16,11 @@ export interface Species {
   tintStrength: number
   /** 以细小悬浮颗粒形式生成的沉淀（区别于锌粒、铁钉等块状固体） */
   isPrecipitate?: boolean
+  /**
+   * 沉降速度倍率，默认 1。碳酸钙这类细颗粒悬浊液要很久才沉下去，
+   * 用一个小于 1 的倍率让“变浑浊”在画面上留得住。
+   */
+  settleScale?: number
   note?: string
 }
 
@@ -188,6 +193,9 @@ export interface LabSnapshot {
   lastReactionId: string | null
   log: LogEntry[]
   indicators: string[]
+  /** 瓶里实际存在的气体（含充入的与反应生成的），检验以此为准 */
+  vesselGases: { speciesId: string; moles: number }[]
+  /** 已逸出 / 生成过的气体账本，敞口烧杯用它记录逸出产物 */
   gases: { speciesId: string; moles: number }[]
   canAdd: Record<string, boolean>
   /** 已开启的装置操作 */

@@ -128,6 +128,22 @@ export const PRESETS: Preset[] = [
     ],
   },
   {
+    id: 'charcoal-limewater',
+    name: '检验木炭燃烧的产物',
+    tagline: '加入石灰水 · CO₂ + Ca(OH)₂ → CaCO₃↓ + H₂O',
+    description:
+      '木炭在氧气中烧完以后，把澄清石灰水直接加进瓶里——气体与石灰水反应，瓶里立刻变浑浊，这就是检验二氧化碳的方法。',
+    category: '燃烧与氧气',
+    view: 'reaction',
+    steps: [
+      { reagentId: 'charcoal', delayMs: 300 },
+      { reagentId: 'o2', delayMs: 1400 },
+      { operation: 'ignite', delayMs: 3200 },
+      { reagentId: 'caoh2', delayMs: 7000 },
+      { reagentId: 'caoh2', delayMs: 3000 },
+    ],
+  },
+  {
     id: 'hydrogen-burn',
     name: '氢气燃烧',
     tagline: '点燃 · 2H₂ + O₂ → 2H₂O',

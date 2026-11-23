@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LabEngine } from '../src/domain/engine'
-import { runGasTest } from '../src/domain/gasTests'
+import { GAS_TESTS, runGasTest } from '../src/domain/gasTests'
 import { buildStageLabels } from '../src/domain/stageLabels'
 
 function run(engine: LabEngine, seconds: number, dt = 0.05) {
@@ -169,9 +169,13 @@ describe('一氧化碳的气体检验', () => {
     expect(result.title).toBe('现象不符')
   })
 
-  it('CO 与 CO₂ 靠特征现象区分', () => {
-    // 点燃法：CO 有蓝色火焰，CO₂ 烧不起来
+  it('CO 与 CO₂ 靠特征现象区分，石灰水走真实反应', () => {
+    // 点燃法：CO 有火焰，CO₂ 没有
     expect(runGasTest('ignite', [{ speciesId: 'co', moles: 0.01 }]).success).toBe(true)
     expect(runGasTest('ignite', [{ speciesId: 'co2', moles: 0.01 }]).success).toBe(false)
+    // 石灰水不再是"看一眼"的判定，而是一个加入试剂的检验动作
+    const limewater = GAS_TESTS.find((test) => test.id === 'limewater')
+    expect(limewater?.kind).toBe('reagent')
+    expect(limewater?.reagentId).toBe('caoh2')
   })
 })

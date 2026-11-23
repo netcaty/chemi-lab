@@ -27,10 +27,10 @@ export function SystemPanel() {
   const closeGasTest = useCallback(() => setGasTestOpen(false), [])
 
   useEffect(() => {
-    if (snapshot.gases.length === 0) {
+    if (snapshot.vesselGases.length === 0) {
       setGasTestOpen(false)
     }
-  }, [snapshot.gases.length])
+  }, [snapshot.vesselGases.length])
 
   return (
     <>
@@ -149,11 +149,11 @@ export function SystemPanel() {
         </div>
       )}
 
-      {snapshot.gases.length > 0 ? (
+      {snapshot.vesselGases.length > 0 ? (
         <div className="gas-test-callout">
           <div className="gas-test-callout-copy">
-            <strong>气体已收集</strong>
-            <span>气泡不等于气体身份，用特征现象来检验。</span>
+            <strong>瓶里有气体</strong>
+            <span>身份要靠特征现象判断：木条、火焰，或者加入石灰水让它反应。</span>
           </div>
           <button
             type="button"
@@ -170,13 +170,22 @@ export function SystemPanel() {
               />
               <path d="M6.8 9h2.8v2.2a1.4 1.4 0 0 1-2.8 0V9Z" fill="currentColor" opacity="0.35" />
             </svg>
-            检验气体
+            检验瓶内气体
           </button>
         </div>
+      ) : snapshot.vessel === 'beaker' && snapshot.gases.length > 0 ? (
+        <p className="gas-escaped-note">
+          气体在敞口烧杯里已经逸出，检验请在「关注反应」的球形瓶里做。
+        </p>
       ) : null}
     </section>
     {gasTestOpen ? (
-      <GasTestModal gases={snapshot.gases} onClose={closeGasTest} />
+      <GasTestModal
+        gases={snapshot.vesselGases}
+        vessel={snapshot.vessel}
+        canAddLimewater={snapshot.canAdd.caoh2 !== false}
+        onClose={closeGasTest}
+      />
     ) : null}
   </>
   )

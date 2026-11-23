@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { runGasTest } from '../src/domain/gasTests'
+import { GAS_TESTS, O2_RELIGHT_MOLES, runGasTest } from '../src/domain/gasTests'
 
-describe('气体检验', () => {
+describe('探针类气体检验', () => {
   it('带火星木条可以检验氧气', () => {
     const result = runGasTest('splint', [{ speciesId: 'o2', moles: 0.005 }])
     expect(result.success).toBe(true)
@@ -9,11 +9,11 @@ describe('气体检验', () => {
     expect(result.effect).toBe('glow')
   })
 
-  it('澄清石灰水可以检验二氧化碳', () => {
-    const result = runGasTest('limewater', [{ speciesId: 'co2', moles: 0.005 }])
-    expect(result.success).toBe(true)
-    expect(result.gasId).toBe('co2')
-    expect(result.effect).toBe('milky')
+  it('氧气太少时火星只亮一下，不算复燃', () => {
+    const result = runGasTest('splint', [{ speciesId: 'o2', moles: O2_RELIGHT_MOLES / 2 }])
+    expect(result.success).toBe(false)
+    expect(result.effect).toBe('dim')
+    expect(result.title).toContain('没有复燃')
   })
 
   it('点燃可以检验氢气', () => {
@@ -21,6 +21,7 @@ describe('气体检验', () => {
     expect(result.success).toBe(true)
     expect(result.gasId).toBe('h2')
     expect(result.effect).toBe('flame')
+    expect(result.title).toContain('爆鸣')
   })
 
   it('点燃一氧化碳只有火焰，没有爆鸣', () => {
@@ -44,18 +45,23 @@ describe('气体检验', () => {
     expect(result.effect).toBe('none')
   })
 
-  it('没有收集到气体时提示先产生气体', () => {
-    const result = runGasTest('limewater', [])
+  it('瓶里没有气体时提示先产生气体', () => {
+    const result = runGasTest('splint', [])
     expect(result.success).toBe(false)
-    expect(result.title).toContain('还没有')
+    expect(result.title).toContain('没有气体')
+  })
+})
+
+describe('检验方式分类', () => {
+  it('木条和点燃是探针，石灰水是加试剂的检验', () => {
+    const kinds = Object.fromEntries(GAS_TESTS.map((test) => [test.id, test.kind]))
+    expect(kinds.splint).toBe('probe')
+    expect(kinds.ignite).toBe('probe')
+    expect(kinds.limewater).toBe('reagent')
   })
 
-  it('混合气体中可以检出目标气体', () => {
-    const result = runGasTest('limewater', [
-      { speciesId: 'o2', moles: 0.002 },
-      { speciesId: 'co2', moles: 0.003 },
-    ])
-    expect(result.success).toBe(true)
-    expect(result.gasId).toBe('co2')
+  it('石灰水检验指向真实试剂', () => {
+    const limewater = GAS_TESTS.find((test) => test.id === 'limewater')
+    expect(limewater?.reagentId).toBe('caoh2')
   })
 })
