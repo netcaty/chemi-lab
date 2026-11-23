@@ -146,45 +146,123 @@ button:focus-visible {
 }
 
 .preset-bar {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
   min-width: 0;
 }
 
-.preset-label {
-  font-size: 10px;
+.preset-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.5);
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.16em;
-  color: var(--muted);
+  letter-spacing: 0.08em;
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.preset-trigger:hover {
+  background: var(--surface);
+  border-color: var(--line-strong);
+}
+
+.preset-trigger.is-running {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #f8f3e8;
+  box-shadow: 0 6px 14px rgba(27, 41, 34, 0.18);
+}
+
+.preset-trigger-name {
   white-space: nowrap;
 }
 
-.preset-scroll {
+.preset-pulse {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #7fe0b6;
+  animation: pulse 1.4s infinite;
+}
+
+/* 预设面板：点选顶栏按钮后展开，按教材主题分组 */
+.preset-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(640px, calc(100vw - 32px));
+  max-height: min(560px, calc(100vh - 150px));
+  overflow-y: auto;
   display: flex;
-  gap: 6px;
-  min-width: 0;
-  overflow-x: auto;
-  padding: 4px 2px;
-  scrollbar-width: none;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow:
+    0 18px 44px rgba(56, 48, 32, 0.18),
+    0 4px 12px rgba(56, 48, 32, 0.08);
+  z-index: 40;
 }
 
-.preset-scroll::-webkit-scrollbar {
-  display: none;
+.preset-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.preset-chip {
+.preset-group-title {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+
+.preset-group-count {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--faint);
+}
+
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
+  gap: 8px;
+}
+
+.preset-item {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: 6px 11px;
-  border: 1px solid transparent;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.55);
   cursor: pointer;
   text-align: left;
-  white-space: nowrap;
   transition:
     background 0.16s ease,
     border-color 0.16s ease,
@@ -192,17 +270,21 @@ button:focus-visible {
     transform 0.16s ease;
 }
 
-.preset-chip:hover {
-  background: var(--surface);
-  border-color: var(--line);
+.preset-item:hover {
+  background: var(--surface-2);
+  border-color: var(--line-strong);
   transform: translateY(-1px);
 }
 
-.preset-chip.is-active {
+.preset-item.is-active {
   background: var(--ink);
   border-color: var(--ink);
   color: #f8f3e8;
   box-shadow: 0 6px 14px rgba(27, 41, 34, 0.18);
+}
+
+.preset-item.is-active .preset-tagline {
+  opacity: 0.72;
 }
 
 .preset-name {
@@ -214,21 +296,6 @@ button:focus-visible {
   font-family: var(--font-mono);
   font-size: 9px;
   opacity: 0.58;
-}
-
-.preset-chip.is-active .preset-tagline {
-  opacity: 0.72;
-}
-
-.preset-pulse {
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #7fe0b6;
-  animation: pulse 1.4s infinite;
 }
 
 .controls {
@@ -2381,10 +2448,6 @@ button:focus-visible {
     grid-template-columns: 226px minmax(0, 1fr) auto;
     gap: 12px;
     padding: 0 16px;
-  }
-
-  .preset-label {
-    display: none;
   }
 
   .brand-text p {
