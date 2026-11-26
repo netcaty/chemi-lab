@@ -20,6 +20,7 @@ function formatMolarity(value: number): string {
 
 export function SystemPanel() {
   const snapshot = useLabStore((state) => state.snapshot)
+  const extractSpecies = useLabStore((state) => state.extractSpecies)
   const ph = snapshot.ph
   const phMarker = `${Math.min(100, Math.max(0, (ph / 14) * 100))}%`
   const isEmpty = snapshot.contents.length === 0 && snapshot.gases.length === 0
@@ -73,7 +74,7 @@ export function SystemPanel() {
 
       {snapshot.gasMoles > 1e-4 ? (
         <p className="system-gas-line">
-          瓶内气体 {formatMoles(snapshot.gasMoles)}
+          箱内气体 {formatMoles(snapshot.gasMoles)}
           <span className="system-gas-pressure">气压 {snapshot.pressureKPa.toFixed(0)} kPa</span>
         </p>
       ) : null}
@@ -99,6 +100,9 @@ export function SystemPanel() {
               tags.push('指示剂')
             }
             const pure = SPECIES_BY_ID[species.id]
+            // 溶液中的离子不单独取出：要取溶液里的物质，去「实验台」按化学式取
+            const extractable =
+              species.kind === 'solid' || species.kind === 'gas' || species.kind === 'indicator'
             return (
               <div className="content-row" key={species.id}>
                 <span
@@ -123,6 +127,16 @@ export function SystemPanel() {
                     ))}
                   </div>
                 </div>
+                {extractable ? (
+                  <button
+                    type="button"
+                    className="content-extract"
+                    onClick={() => extractSpecies(species.id)}
+                    title="把这份物质取到实验台"
+                  >
+                    取出
+                  </button>
+                ) : null}
               </div>
             )
           })}
@@ -152,7 +166,7 @@ export function SystemPanel() {
       {snapshot.vesselGases.length > 0 ? (
         <div className="gas-test-callout">
           <div className="gas-test-callout-copy">
-            <strong>瓶里有气体</strong>
+            <strong>箱里有气体</strong>
             <span>身份要靠特征现象判断：木条、火焰，或者加入石灰水让它反应。</span>
           </div>
           <button
@@ -170,12 +184,12 @@ export function SystemPanel() {
               />
               <path d="M6.8 9h2.8v2.2a1.4 1.4 0 0 1-2.8 0V9Z" fill="currentColor" opacity="0.35" />
             </svg>
-            检验瓶内气体
+            检验箱内气体
           </button>
         </div>
       ) : snapshot.vessel === 'beaker' && snapshot.gases.length > 0 ? (
         <p className="gas-escaped-note">
-          气体在敞口烧杯里已经逸出，检验请在「关注反应」的球形瓶里做。
+          气体在敞口烧杯里已经逸出，检验请在「关注反应」的玻璃立方体里做。
         </p>
       ) : null}
     </section>

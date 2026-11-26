@@ -110,9 +110,9 @@ describe('容器旁的反应物 / 生成物标注（分子维度）', () => {
     expect(formulas(settled.products)).toContain('NaCl')
   })
 
-  it('密封球形瓶里气体留在瓶内，反应结束后继续标注', () => {
+  it('密封玻璃立方体里气体留在箱内，反应结束后继续标注', () => {
     const engine = new LabEngine()
-    expect(engine.state.vessel).toBe('sphere')
+    expect(engine.state.vessel).toBe('cube')
     engine.addReagent('na2co3')
     run(engine, 0.2)
     engine.addReagent('hcl')
@@ -121,7 +121,7 @@ describe('容器旁的反应物 / 生成物标注（分子维度）', () => {
     const settled = labelsOf(engine.getSnapshot())
     expect(formulas(settled.products)).toContain('CO2')
     expect(engine.getSnapshot().pressureKPa).toBeLessThan(101)
-    // 密封瓶里的气体跑不出去，不该标“↑”
+    // 密封箱里的气体跑不出去，不该标“↑”
     const co2 = settled.products.find((label) => label.formula === 'CO2')
     expect(co2?.mark).toBeUndefined()
   })
@@ -238,7 +238,7 @@ describe('装置操作对反应的约束', () => {
     const settled = engine.getSnapshot()
     expect(settled.activeReaction).toBeNull()
     const after = labelsOf(settled)
-    // 球形瓶是密封的，电解出的氢气留在瓶内
+    // 玻璃立方体是密封的，电解出的氢气留在箱内
     expect(formulas(after.products)).toContain('H2')
     expect(settled.contents.some((entry) => entry.species.id === 'h2')).toBe(true)
   })

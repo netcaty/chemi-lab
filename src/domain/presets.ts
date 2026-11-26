@@ -25,6 +25,11 @@ export interface PresetStep {
   reagentId?: string
   /** 需要开启的装置操作 */
   operation?: OperationKind
+  /**
+   * 把箱里的物质取到实验台。key 是化学式（例如 O2）；
+   * 不写 moles 就全部取出，写 ml 则按毫升取水。
+   */
+  extract?: { key?: string; moles?: number; ml?: number }
   /** 距离上一步的等待时间 */
   delayMs: number
 }
@@ -47,7 +52,7 @@ export const PRESETS: Preset[] = [
     id: 'phosphorus-burn',
     name: '红磷燃烧',
     tagline: '点燃 · 4P + 5O₂ → 2P₂O₅',
-    description: '球形瓶里充满氧气，红磷点燃后剧烈燃烧产生大量白烟，瓶壁上附着白色固体。',
+    description: '玻璃立方体里充满氧气，红磷点燃后剧烈燃烧产生大量白烟，箱壁上附着白色固体。',
     category: '燃烧与氧气',
     view: 'reaction',
     steps: [
@@ -60,7 +65,7 @@ export const PRESETS: Preset[] = [
     id: 'iron-burn',
     name: '铁丝燃烧',
     tagline: '点燃 · 3Fe + 2O₂ → Fe₃O₄',
-    description: '细铁丝在氧气中剧烈燃烧，火星四射，瓶底留下黑色的四氧化三铁。',
+    description: '细铁丝在氧气中剧烈燃烧，火星四射，箱底留下黑色的四氧化三铁。',
     category: '燃烧与氧气',
     view: 'reaction',
     steps: [
@@ -87,7 +92,7 @@ export const PRESETS: Preset[] = [
     name: '木炭充分燃烧',
     tagline: '点燃 · C + O₂ → CO₂（氧气充足）',
     description:
-      '球形瓶里先充入一整瓶氧气，木炭剧烈燃烧发出白光，生成的二氧化碳留在瓶内，可用澄清石灰水检验。',
+      '玻璃立方体里先充入一整瓶氧气，木炭剧烈燃烧发出白光，生成的二氧化碳留在箱内，可用澄清石灰水检验。',
     category: '燃烧与氧气',
     view: 'reaction',
     steps: [
@@ -132,7 +137,7 @@ export const PRESETS: Preset[] = [
     name: '检验木炭燃烧的产物',
     tagline: '加入石灰水 · CO₂ + Ca(OH)₂ → CaCO₃↓ + H₂O',
     description:
-      '木炭在氧气中烧完以后，把澄清石灰水直接加进瓶里——气体与石灰水反应，瓶里立刻变浑浊，这就是检验二氧化碳的方法。',
+      '木炭在氧气中烧完以后，把澄清石灰水直接加进箱里——气体与石灰水反应，箱里立刻变浑浊，这就是检验二氧化碳的方法。',
     category: '燃烧与氧气',
     view: 'reaction',
     steps: [
@@ -147,7 +152,7 @@ export const PRESETS: Preset[] = [
     id: 'hydrogen-burn',
     name: '氢气燃烧',
     tagline: '点燃 · 2H₂ + O₂ → 2H₂O',
-    description: '氢气在氧气中燃烧，发出爆鸣声与淡蓝色火焰，瓶壁上凝结出水雾。',
+    description: '氢气在氧气中燃烧，发出爆鸣声与淡蓝色火焰，箱壁上凝结出水雾。',
     category: '燃烧与氧气',
     view: 'reaction',
     steps: [
@@ -251,11 +256,25 @@ export const PRESETS: Preset[] = [
     ],
   },
   {
+    id: 'oxygen-collect',
+    name: '制取氧气并收集',
+    tagline: '取出 · 2H₂O₂ → 2H₂O + O₂↑ → 实验台',
+    description:
+      '过氧化氢在二氧化锰催化下分解放出氧气，把生成的氧气取出来放到实验台——气体不再只能待在箱里，可以单独检验或留作备用。',
+    category: '气体制取',
+    view: 'reaction',
+    steps: [
+      { reagentId: 'h2o2', delayMs: 300 },
+      { reagentId: 'mno2', delayMs: 1500 },
+      { extract: { key: 'O2' }, delayMs: 7200 },
+    ],
+  },
+  {
     id: 'co2-prep',
     name: '制取二氧化碳',
     tagline: 'CaCO₃ + 2HCl → CO₂↑',
     description:
-      '石灰石与稀盐酸反应，产生大量气泡，生成的二氧化碳留在瓶内，气压上升，可用澄清石灰水检验。',
+      '石灰石与稀盐酸反应，产生大量气泡，生成的二氧化碳留在箱内，气压上升，可用澄清石灰水检验。',
     category: '气体制取',
     view: 'reaction',
     steps: [

@@ -7,7 +7,7 @@ import type { EngineEvent } from '../domain/types'
 import { MacroRenderer } from './macro'
 import { MicroRenderer } from './micro'
 import { OperationRenderer } from './operation'
-import { SphereRenderer } from './sphere'
+import { VesselRenderer } from './vessel'
 import {
   MICRO,
   SCENE_HEIGHT,
@@ -32,7 +32,7 @@ export class SceneRenderer {
   private macro = new MacroRenderer()
   private micro = new MicroRenderer()
   private operation = new OperationRenderer()
-  private sphere = new SphereRenderer()
+  private vessel = new VesselRenderer()
   private blend = 0
   private targetView: SceneView = 'reaction'
   private macroScene: MacroScene = 'reaction'
@@ -95,12 +95,12 @@ export class SceneRenderer {
     this.macro.handleEvents(events)
     this.micro.handleEvents(events)
     this.operation.handleEvents(events)
-    this.sphere.handleEvents(events)
+    this.vessel.handleEvents(events)
 
     this.macro.update(dt, this.engine.state)
     this.micro.update(dt, this.engine.state)
     this.operation.update(dt, this.engine.state)
-    this.sphere.update(dt, this.engine.state)
+    this.vessel.update(dt, this.engine.state)
 
     const target = this.targetView === 'micro' ? 1 : 0
     this.blend += (target - this.blend) * Math.min(1, dt * 5.8)
@@ -162,11 +162,11 @@ export class SceneRenderer {
     this.ctx.restore()
   }
 
-  /** 关注反应：概念容器球形瓶；万一体系仍是烧杯，就退回原来的烧杯场景 */
+  /** 关注反应：概念容器密闭玻璃立方体；万一体系仍是烧杯，就退回原来的烧杯场景 */
   private drawReactionScene() {
     const state = this.engine.state
-    if (state.vessel === 'sphere') {
-      this.sphere.draw(this.ctx, state)
+    if (state.vessel === 'cube') {
+      this.vessel.draw(this.ctx, state)
       return
     }
     this.macro.draw(this.ctx, state)

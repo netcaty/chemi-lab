@@ -1190,7 +1190,7 @@ export class MacroRenderer {
       const leave = raw > 0.78 ? 1 - (raw - 0.78) / 0.22 : 1
       const alpha = clamp(leave, 0, 1) * enter
       if (alpha <= 0.01) continue
-      // 气体是充进球形瓶的，烧杯场景里没有对应的动画
+      // 气体是充进玻璃立方体的，烧杯场景里没有对应的动画
       if (pour.kind === 'gas') continue
 
       if (style === 'lab') {

@@ -45,7 +45,7 @@ describe('探针类气体检验', () => {
     expect(result.effect).toBe('none')
   })
 
-  it('瓶里没有气体时提示先产生气体', () => {
+  it('箱里没有气体时提示先产生气体', () => {
     const result = runGasTest('splint', [])
     expect(result.success).toBe(false)
     expect(result.title).toContain('没有气体')

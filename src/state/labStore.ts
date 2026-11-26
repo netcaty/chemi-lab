@@ -20,6 +20,14 @@ interface LabStore {
   activePresetId: string | null
   runningPreset: boolean
   addReagent: (reagentId: string) => void
+  /** 按物种取出（固/沉淀/气体/指示剂） */
+  extractSpecies: (speciesId: string, moles?: number) => void
+  /** 按化学式取出（含溶液中的可溶盐） */
+  extractCompound: (key: string, moles?: number) => void
+  /** 按毫升取水 */
+  extractWater: (ml: number) => void
+  /** 把实验台上的物质放回箱里 */
+  returnBench: (benchKey: string) => void
   setView: (view: ViewMode) => void
   setOperation: (kind: OperationKind, on: boolean) => void
   setSpeed: (speed: number) => void
@@ -77,10 +85,39 @@ export const useLabStore = create<LabStore>((set, get) => {
       sync()
     },
 
+    extractSpecies: (speciesId, moles) => {
+      clearTimers()
+      set({ activePresetId: null, runningPreset: false })
+      engine.extractSpecies(speciesId, moles)
+      sync()
+    },
+
+    extractCompound: (key, moles) => {
+      clearTimers()
+      set({ activePresetId: null, runningPreset: false })
+      const result = engine.extractCompound(key, moles)
+      if (!result.ok) showMessage(result.message)
+      sync()
+    },
+
+    extractWater: (ml) => {
+      clearTimers()
+      set({ activePresetId: null, runningPreset: false })
+      const result = engine.extractWater(ml)
+      if (!result.ok) showMessage(result.message)
+      sync()
+    },
+
+    returnBench: (benchKey) => {
+      const result = engine.returnBenchItem(benchKey)
+      if (!result.ok) showMessage(result.message)
+      sync()
+    },
+
     setView: (view) => {
-      // 容器形态跟着视图走：关注反应是密封的球形瓶，关注操作是敞口烧杯
+      // 容器形态跟着视图走：关注反应是密闭的玻璃立方体，关注操作是敞口烧杯
       const macro = view === 'micro' ? get().macroView : view
-      engine.setVessel(macro === 'reaction' ? 'sphere' : 'beaker')
+      engine.setVessel(macro === 'reaction' ? 'cube' : 'beaker')
       set((state) => ({
         view,
         macroView: view === 'micro' ? state.macroView : view,
@@ -138,7 +175,7 @@ export const useLabStore = create<LabStore>((set, get) => {
       engine.setSpeed(1)
       engine.setPaused(false)
       if (preset.view) {
-        engine.setVessel(preset.view === 'reaction' ? 'sphere' : 'beaker')
+        engine.setVessel(preset.view === 'reaction' ? 'cube' : 'beaker')
       }
       set({
         speed: 1,
@@ -156,6 +193,13 @@ export const useLabStore = create<LabStore>((set, get) => {
         const timer = setTimeout(() => {
           if (step.operation) {
             engine.setOperation(step.operation, true)
+          } else if (step.extract) {
+            const spec = step.extract
+            const result =
+              spec.ml !== undefined
+                ? engine.extractWater(spec.ml)
+                : engine.extractCompound(spec.key ?? '', spec.moles ?? Number.POSITIVE_INFINITY)
+            if (!result.ok) showMessage(result.message)
           } else if (step.reagentId) {
             const result = engine.addReagent(step.reagentId)
             if (!result.ok) {

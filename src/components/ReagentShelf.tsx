@@ -63,7 +63,7 @@ export function ReagentShelf() {
                       enabled
                         ? `加入${reagent.name}`
                         : reagent.addAnimation === 'gas'
-                          ? '气体只能充入球形瓶，请切换到「关注反应」'
+                          ? '气体只能充入玻璃立方体，请切换到「关注反应」'
                           : '烧杯已满，请先重置实验'
                     }
                     style={{ '--reagent-color': reagent.color } as CSSProperties}

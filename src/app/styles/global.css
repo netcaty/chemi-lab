@@ -2486,6 +2486,270 @@ button:focus-visible {
   }
 }
 
+/* ---------- 实验台（取出 / 放回） ---------- */
+
+.bench-card {
+  padding: 16px 16px 14px;
+}
+
+.bench-count {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(31, 122, 102, 0.1);
+  color: var(--green);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.bench-section {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(221, 210, 191, 0.9);
+}
+
+.bench-section:first-of-type {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.bench-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.bench-section-note {
+  color: var(--faint);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.bench-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 200px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.bench-row {
+  border-bottom: 1px dashed rgba(221, 210, 191, 0.6);
+}
+
+.bench-row:last-child {
+  border-bottom: 0;
+}
+
+.bench-row-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 3px;
+}
+
+.bench-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.bench-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.bench-formula {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.bench-name {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.bench-tag {
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(36, 87, 214, 0.07);
+  color: var(--cobalt);
+  font-size: 8px;
+  font-weight: 600;
+}
+
+.bench-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.bench-ions {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+.bench-action {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border: 1px solid rgba(36, 87, 214, 0.25);
+  border-radius: 7px;
+  background: var(--cobalt);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.15s ease;
+}
+
+.bench-action:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.bench-action.is-ghost {
+  background: transparent;
+  border-color: rgba(27, 41, 34, 0.16);
+  color: var(--ink-soft);
+}
+
+.bench-action.is-ghost:hover {
+  border-color: rgba(31, 122, 102, 0.4);
+  color: var(--green);
+}
+
+.bench-caret {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--faint);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.16s ease, color 0.16s ease;
+}
+
+.bench-caret:hover {
+  color: var(--cobalt);
+}
+
+.bench-caret.is-open {
+  transform: rotate(180deg);
+  color: var(--cobalt);
+}
+
+.bench-partial {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 3px 8px;
+}
+
+.bench-input {
+  width: 62px;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.bench-input:focus {
+  outline: none;
+  border-color: rgba(36, 87, 214, 0.5);
+  box-shadow: 0 0 0 3px rgba(36, 87, 214, 0.08);
+}
+
+.bench-unit {
+  color: var(--faint);
+  font-size: 9px;
+}
+
+.bench-chip {
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--ink-soft);
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.bench-chip:hover {
+  border-color: rgba(36, 87, 214, 0.4);
+  color: var(--cobalt);
+}
+
+.bench-confirm {
+  margin-left: auto;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--green);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bench-confirm:hover {
+  filter: brightness(1.08);
+}
+
+.bench-empty {
+  margin: 4px 0 2px;
+  color: var(--faint);
+  font-size: 9px;
+  line-height: 1.6;
+}
+
+/* 体系面板每行的「取出」快捷入口 */
+.content-extract {
+  flex: 0 0 auto;
+  align-self: center;
+  padding: 3px 7px;
+  border: 1px solid rgba(31, 122, 102, 0.25);
+  border-radius: 6px;
+  background: rgba(31, 122, 102, 0.06);
+  color: var(--green);
+  font-size: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.content-extract:hover {
+  background: rgba(31, 122, 102, 0.14);
+  transform: translateY(-1px);
+}
+
 @media (max-width: 560px) {
   .gas-result {
     flex-direction: column;

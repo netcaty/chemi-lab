@@ -75,7 +75,7 @@ export function buildStageLabels(snapshot: LabSnapshot): StageLabelGroups {
   for (const compound of snapshot.compounds) {
     if (compound.moles <= MIN_MOLES) continue
 
-    // 密封的球形瓶里气体跑不出去，所以不给“↑”；
+    // 密闭的玻璃立方体里气体跑不出去，所以不给“↑”；
     // 只有敞口烧杯才用逸出符号。固体沉在球底，仍然标“↓”。
     const escaping = snapshot.vessel === 'beaker'
     const mark =

@@ -80,8 +80,8 @@ function indicatorReagent(
 }
 
 /**
- * 往球形瓶里充入一种气体。
- * 球形瓶按 1 L 计，40 mmol 气体在常温下约等于 1 个大气压，加两次就是 2 atm。
+ * 往玻璃立方体里充入一种气体。
+ * 玻璃立方体按 1 L 计，40 mmol 气体在常温下约等于 1 个大气压，加两次就是 2 atm。
  */
 function gasReagent(
   id: string,
@@ -166,7 +166,7 @@ export const REAGENTS: Reagent[] = [
   solidReagent('kmno4', '高锰酸钾', 'KMnO4', 'kmno4', 0.01, '#5B2A6B', '紫黑色固体，受热分解制氧气'),
   solidReagent('kclo3', '氯酸钾', 'KClO3', 'kclo3', 0.01, '#EFEDE2', '白色固体，加热时需二氧化锰催化'),
 
-  // 气体（只能加入球形瓶）
+  // 气体（只能加入玻璃立方体）
   gasReagent('o2', '氧气', 'O2', 'o2', '#D8EEF5', '支持燃烧，带火星木条复燃'),
   gasReagent(
     'o2_low',

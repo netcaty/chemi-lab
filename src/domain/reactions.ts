@@ -217,7 +217,7 @@ export const REACTIONS: Reaction[] = [
     effects: { precipitate: '#EFEDE2', thermal: 'exo' },
   },
   {
-    // 检验 CO₂：往瓶里加入澄清石灰水，气体与 Ca(OH)₂ 直接反应
+    // 检验 CO₂：往箱里加入澄清石灰水，气体与 Ca(OH)₂ 直接反应
     id: 'co2-caoh2',
     reactants: [
       { speciesId: 'co2', coeff: 1 },
@@ -949,8 +949,8 @@ export const REACTIONS: Reaction[] = [
     effects: { gas: 'h2' },
   },
 
-  // ── 球形瓶里的燃烧实验：点燃之后才会发生 ─────────────────────────
-  // 球形瓶是密封的概念容器，产物气体留在瓶内，可以继续参与下一步反应。
+  // ── 玻璃立方体里的燃烧实验：点燃之后才会发生 ─────────────────────────
+  // 玻璃立方体是密封的概念容器，产物气体留在箱内，可以继续参与下一步反应。
   {
     id: 'mg-o2',
     reactants: [
@@ -969,7 +969,7 @@ export const REACTIONS: Reaction[] = [
         '点燃',
       ),
     },
-    phenomenon: '镁条剧烈燃烧，发出耀眼的白光，瓶内留下白色固体。',
+    phenomenon: '镁条剧烈燃烧，发出耀眼的白光，箱内留下白色固体。',
     effects: { precipitate: '#F4F2EA', thermal: 'exo', flame: 'white' },
   },
   {
@@ -990,7 +990,7 @@ export const REACTIONS: Reaction[] = [
         '点燃',
       ),
     },
-    phenomenon: '红磷剧烈燃烧，瓶内充满白烟，冷却后瓶壁上附着白色固体。',
+    phenomenon: '红磷剧烈燃烧，箱内充满白烟，冷却后箱壁上附着白色固体。',
     effects: { precipitate: '#F2EFE6', thermal: 'exo', flame: 'orange' },
   },
   {
@@ -1014,7 +1014,7 @@ export const REACTIONS: Reaction[] = [
         '点燃',
       ),
     },
-    phenomenon: '镁在二氧化碳中继续燃烧，瓶壁出现白色固体和黑色碳粒。',
+    phenomenon: '镁在二氧化碳中继续燃烧，箱壁出现白色固体和黑色碳粒。',
     effects: { precipitate: '#3A3630', thermal: 'exo', flame: 'white' },
   },
   {
@@ -1035,7 +1035,7 @@ export const REACTIONS: Reaction[] = [
         '点燃',
       ),
     },
-    phenomenon: '发出爆鸣声，瓶内出现淡蓝色火焰，瓶壁上凝结出水雾。',
+    phenomenon: '发出爆鸣声，箱内出现淡蓝色火焰，箱壁上凝结出水雾。',
     effects: { condensation: true, thermal: 'exo', flame: 'blue' },
   },
   {
@@ -1146,7 +1146,7 @@ export const REACTIONS: Reaction[] = [
         '点燃',
       ),
     },
-    phenomenon: '细铁丝在氧气中剧烈燃烧，火星四射，瓶底留下黑色的四氧化三铁。',
+    phenomenon: '细铁丝在氧气中剧烈燃烧，火星四射，箱底留下黑色的四氧化三铁。',
     effects: { thermal: 'exo', flame: 'orange' },
   },
   {

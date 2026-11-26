@@ -11,11 +11,16 @@ import { useLabStore } from '../state/labStore'
 import { FormulaText } from './FormulaText'
 
 interface GasTestModalProps {
-  /** 瓶里此刻实际存在的气体 */
+  /** 箱里此刻实际存在的气体 */
   gases: GasSample[]
-  vessel: 'sphere' | 'beaker'
+  vessel: 'cube' | 'beaker'
   /** 烧杯满了就加不进石灰水 */
   canAddLimewater: boolean
+  /** 检验对象的名字：箱内 / 实验台样品 */
+  title?: string
+  sampleLabel?: string
+  note?: string
+  limewaterDisabledHint?: string
   onClose: () => void
 }
 
@@ -77,6 +82,10 @@ export function GasTestModal({
   gases,
   vessel,
   canAddLimewater,
+  title = '检验箱内气体',
+  sampleLabel = '箱内',
+  note = '检验的对象是箱里此刻的体系：燃烧剩下的氧气、生成的二氧化碳、残留的一氧化碳，都会被如实读到。',
+  limewaterDisabledHint,
   onClose,
 }: GasTestModalProps) {
   const [result, setResult] = useState<GasTestResult | null>(null)
@@ -95,7 +104,7 @@ export function GasTestModal({
     const option = GAS_TESTS.find((test) => test.id === testId)
     if (!option) return
 
-    // 加试剂的检验不在弹窗里下结论：把试剂送进瓶里，让反应自己发生，
+    // 加试剂的检验不在弹窗里下结论：把试剂送进箱里，让反应自己发生，
     // 浑浊、沉淀、方程式都由引擎给出。
     if (option.kind === 'reagent' && option.reagentId) {
       if (!canAddLimewater) return
@@ -134,7 +143,7 @@ export function GasTestModal({
           <div>
             <p className="eyebrow">GAS TEST</p>
             <h2 id="gas-test-title" className="gas-modal-title">
-              检验瓶内气体
+              {title}
             </h2>
           </div>
           <button
@@ -148,24 +157,24 @@ export function GasTestModal({
         </div>
 
         <p className="gas-modal-sub">
-          木条和火焰只是伸进去看一眼；石灰水会真的加进瓶里，用反应说话。
+          木条和火焰只是伸进去看一眼；石灰水会真的加进箱里，用反应说话。
         </p>
 
         {empty ? (
           <div className="gas-empty">
             <p className="gas-empty-title">
-              {vessel === 'beaker' ? '气体已经逸出' : '瓶里没有气体'}
+              {vessel === 'beaker' ? '气体已经逸出' : '箱里没有气体'}
             </p>
             <p className="gas-empty-text">
               {vessel === 'beaker'
-                ? '敞口烧杯里的气体产物会直接跑掉，检验要在密封的球形瓶里做——切到「关注反应」再试。'
-                : '先在瓶里生成气体，或者充入一瓶气体试剂，再来检验。'}
+                ? '敞口烧杯里的气体产物会直接跑掉，检验要在密闭的玻璃立方体里做——切到「关注反应」再试。'
+                : '先在箱里生成气体，或者充入一瓶气体试剂，再来检验。'}
             </p>
           </div>
         ) : (
           <div className="gas-sample">
             <span className="gas-sample-dot" aria-hidden="true" />
-            瓶内 {gases.length} 种气体 · 共 {formatSampleMoles(totalMoles)}
+            {sampleLabel} {gases.length} 种气体 · 共 {formatSampleMoles(totalMoles)}
           </div>
         )}
 
@@ -209,7 +218,11 @@ export function GasTestModal({
                   onClick={() => chooseTest(test.id)}
                   autoFocus={index === 0}
                   disabled={disabled}
-                  title={disabled ? '烧杯里快装不下了，先重置实验' : undefined}
+                  title={
+                    disabled
+                      ? limewaterDisabledHint ?? '烧杯里快装不下了，先重置实验'
+                      : undefined
+                  }
                 >
                   <span className={`gas-test-icon icon-${test.id}`}>
                     <GasTestIcon id={test.id} />
@@ -240,9 +253,7 @@ export function GasTestModal({
           </div>
         ) : null}
 
-        <p className="gas-modal-note">
-          检验的对象是瓶里此刻的体系：燃烧剩下的氧气、生成的二氧化碳、残留的一氧化碳，都会被如实读到。
-        </p>
+        <p className="gas-modal-note">{note}</p>
       </div>
     </div>
   )

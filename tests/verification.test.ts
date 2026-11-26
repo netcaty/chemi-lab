@@ -14,7 +14,7 @@ function moles(engine: LabEngine, speciesId: string): number {
   return engine.state.amounts.get(speciesId) ?? 0
 }
 
-/** 木炭在整瓶氧气里烧完，瓶里留下 10 mmol CO₂ */
+/** 木炭在整瓶氧气里烧完，箱里留下 10 mmol CO₂ */
 function burnCharcoal(engine: LabEngine) {
   engine.addReagent('charcoal')
   engine.addReagent('o2')
@@ -24,7 +24,7 @@ function burnCharcoal(engine: LabEngine) {
 }
 
 describe('用石灰水检验二氧化碳', () => {
-  it('往有 CO₂ 的瓶里加石灰水，生成碳酸钙沉淀并变浑浊', () => {
+  it('往有 CO₂ 的箱里加石灰水，生成碳酸钙沉淀并变浑浊', () => {
     const engine = new LabEngine()
     burnCharcoal(engine)
 
@@ -52,7 +52,7 @@ describe('用石灰水检验二氧化碳', () => {
     expect(products).toContain('CaCO3')
   })
 
-  it('瓶里没有 CO₂ 时加石灰水不发生反应', () => {
+  it('箱里没有 CO₂ 时加石灰水不发生反应', () => {
     const engine = new LabEngine()
     engine.addReagent('caoh2')
     run(engine, 4)
@@ -66,7 +66,7 @@ describe('用石灰水检验二氧化碳', () => {
   it('直接充入的 CO₂ 也能被检验，不必是反应产物', () => {
     const engine = new LabEngine()
     engine.addReagent('co2')
-    // 没有"生成过气体"的记录，瓶里却有 CO₂
+    // 没有"生成过气体"的记录，箱里却有 CO₂
     expect(engine.getSnapshot().gases).toHaveLength(0)
     expect(engine.getSnapshot().vesselGases.map((gas) => gas.speciesId)).toContain('co2')
 
@@ -95,7 +95,7 @@ describe('用石灰水检验二氧化碳', () => {
   })
 })
 
-describe('探针读取瓶内真实气体', () => {
+describe('探针读取箱内真实气体', () => {
   it('燃烧剩下的氧气仍然能让木条复燃', () => {
     const engine = new LabEngine()
     burnCharcoal(engine)
@@ -108,7 +108,7 @@ describe('探针读取瓶内真实气体', () => {
     expect(runGasTest('splint', snapshot.vesselGases).success).toBe(true)
   })
 
-  it('敞口烧杯里气体已逸出，瓶内没有可检验的气体', () => {
+  it('敞口烧杯里气体已逸出，箱内没有可检验的气体', () => {
     const engine = new LabEngine()
     engine.setVessel('beaker')
     engine.addReagent('caco3')

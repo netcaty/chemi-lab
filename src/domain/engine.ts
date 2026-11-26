@@ -3,8 +3,10 @@ import {
   catalystFormula,
   compoundEquation,
   compoundInfo,
+  compoundIons,
   normalizeFormula,
   reagentCompoundMoles,
+  speciesForFormula,
 } from './compounds'
 import { EXCLUSIVE_OPERATIONS, OPERATION_META } from './operations'
 import { computePH, indicatorAppearance } from './ph'
@@ -13,9 +15,11 @@ import { REAGENTS, REAGENTS_BY_ID } from './reagents'
 import { getSpecies, SPECIES_BY_ID } from './species'
 import type {
   AddResult,
+  BenchItemView,
   CompoundView,
   ContentView,
   EngineEvent,
+  ExtractableView,
   LabSnapshot,
   LogEntry,
   OperationKind,
@@ -29,7 +33,7 @@ import type {
 } from './types'
 
 export const MAX_VOLUME_ML = 80
-/** 球形瓶的概念容积：1 L，用来估算瓶内气体压强 */
+/** 玻璃立方体的概念容积：1 L，用来估算箱内气体压强 */
 export const SPHERE_GAS_VOLUME_L = 1
 const BASE_WATER_COLOR = '#DDEEF0'
 const TURBIDITY_FACTOR = 2200
@@ -49,6 +53,11 @@ const FLAME_HEAT_RATE = 0.6
 const FLAME_TEMPERATURE = 650
 const GAS_CONSTANT = 8.314
 const EPS = 1e-9
+/**
+ * 水的“体积 ↔ 物质的量”换算。0.5 mol 配 10 mL（蒸馏水试剂），
+ * 即 20 mL/mol。真实值是 18，这里沿用模型自己的取整，避免两套账漂移。
+ */
+const WATER_ML_PER_MOL = 20
 
 export interface ActiveReactionState {
   reaction: Reaction
@@ -72,8 +81,25 @@ interface CompoundState {
   origin: SpeciesOrigin
 }
 
+/** 实验台上的一件物质：从箱里取出来、暂时放在一旁 */
+export interface BenchItemState {
+  /** 合并键：相态 + 化学式 */
+  key: string
+  formula: string
+  name: string
+  color: string
+  phase: Phase
+  moles: number
+  /** 取出的是水时记录毫升数 */
+  volumeMl: number
+  /** 有独立物种的物质记下来源，放回时直接还原 */
+  speciesId?: string
+  /** 分子账本里的化学式键 */
+  compoundKey: string
+}
+
 export interface EngineState {
-  /** 容器形态：球形瓶（密封，可装气体）或烧杯（敞开） */
+  /** 容器形态：玻璃立方体（密封，可装气体）或烧杯（敞开） */
   vessel: VesselKind
   amounts: Map<string, number>
   suspended: Map<string, number>
@@ -83,6 +109,8 @@ export interface EngineState {
   origins: Map<string, SpeciesOrigin>
   /** 按化学式记账的分子，用于分子维度的标注 */
   compounds: Map<string, CompoundState>
+  /** 实验台：从箱里取出来放到一旁的物质 */
+  bench: Map<string, BenchItemState>
   /** 已开启的装置操作：加热 / 通电 / 点燃 */
   operations: Set<OperationKind>
   /** 只演示一次的反应，记录已完成的 id */
@@ -103,7 +131,7 @@ export interface EngineState {
   events: EngineEvent[]
 }
 
-function createInitialState(vessel: VesselKind = 'sphere'): EngineState {
+function createInitialState(vessel: VesselKind = 'cube'): EngineState {
   return {
     vessel,
     amounts: new Map(),
@@ -112,6 +140,7 @@ function createInitialState(vessel: VesselKind = 'sphere'): EngineState {
     gases: new Map(),
     origins: new Map(),
     compounds: new Map(),
+    bench: new Map(),
     operations: new Set(),
     completed: new Set(),
     volumeMl: 0,
@@ -131,9 +160,15 @@ function createInitialState(vessel: VesselKind = 'sphere'): EngineState {
   }
 }
 
-/** 瓶内气体总物质的量（mol）：气相物种的摩尔数之和 */
-export function gasMolesOf(state: EngineState): number {
-  let total = 0
+function formatMolesText(moles: number): string {
+  const mmol = moles * 1000
+  if (mmol >= 10) return `${mmol.toFixed(0)} mmol`
+  if (mmol >= 1) return `${mmol.toFixed(1)} mmol`
+  return `${mmol.toFixed(2)} mmol`
+}
+
+/** 箱内气体总物质的量（mol）：气相物种的摩尔数之和 */
+export function gasMolesOf(state: EngineState): number {  let total = 0
   for (const [speciesId, moles] of state.amounts) {
     if (SPECIES_BY_ID[speciesId]?.phase === 'g') total += moles
   }
@@ -141,8 +176,8 @@ export function gasMolesOf(state: EngineState): number {
 }
 
 /**
- * 瓶内压强（kPa），理想气体 p = nRT/V。
- * 液体占掉的体积会从瓶容积里扣掉，所以溶液越多、气相空间越小、压强越高。
+ * 箱内压强（kPa），理想气体 p = nRT/V。
+ * 液体占掉的体积会从箱容积里扣掉，所以溶液越多、气相空间越小、压强越高。
  */
 export function pressureKPaOf(state: EngineState): number {
   const gasVolumeL = Math.max(0.05, SPHERE_GAS_VOLUME_L - state.volumeMl / 1000)
@@ -158,7 +193,7 @@ export class LabEngine {
   private nextLogId = 1
 
   reset(): void {
-    // 重置的是瓶里的东西，容器形态跟随当前视图保持不变
+    // 重置的是箱里的东西，容器形态跟随当前视图保持不变
     const vessel = this.state.vessel
     this.state = createInitialState(vessel)
     this.nextLogId = 1
@@ -166,7 +201,7 @@ export class LabEngine {
   }
 
   /**
-   * 切换容器形态。球形瓶是密封的概念容器：气体留在瓶里，可以继续参与反应；
+   * 切换容器形态。玻璃立方体是密封的概念容器：气体留在箱里，可以继续参与反应；
    * 烧杯敞开：气体产物直接逸出。
    */
   setVessel(vessel: VesselKind): void {
@@ -174,9 +209,266 @@ export class LabEngine {
     this.state.vessel = vessel
   }
 
-  /** 球形瓶是密封的，气体只能在这里加入 */
+  /** 玻璃立方体是密封的，气体只能在这里加入 */
   private get sealed(): boolean {
-    return this.state.vessel === 'sphere'
+    return this.state.vessel === 'cube'
+  }
+
+  // ── 取出与放回 ────────────────────────────────────────────────────
+  // 概念实验不模拟取样、过滤、移液：点一下就把物质从箱里挪到实验台。
+  // 但账要记清楚——离子账、沉淀的两态、气体账本、分子标注账本必须同时动。
+
+  /** 按物种取出（固体、沉淀、气体、催化剂、指示剂） */
+  extractSpecies(speciesId: string, moles = Number.POSITIVE_INFINITY): AddResult {
+    const species = SPECIES_BY_ID[speciesId]
+    if (!species) return { ok: false, message: '没有这种物质' }
+    const available = this.state.amounts.get(speciesId) ?? 0
+    const actual = Math.min(available, Math.max(0, moles))
+    if (actual <= 1e-9) return { ok: false, message: '箱里没有这种物质' }
+
+    this.consumeSpecies(speciesId, actual)
+    this.deductCompound(species.formula, actual)
+    this.pushBench(species, actual, 0)
+    this.afterExtract(`${species.name} ${formatMolesText(actual)}`)
+    return { ok: true, message: `已取出${species.name}` }
+  }
+
+  /**
+   * 按化学式取出。有独立物种的走物种（Cu 扣铜单质而不是铜离子），
+   * 只存在于溶液里的可溶盐按化学计量扣离子。
+   */
+  extractCompound(formulaKey: string, moles = Number.POSITIVE_INFINITY): AddResult {
+    const key = normalizeFormula(formulaKey)
+    const entry = this.state.compounds.get(key)
+    if (!entry) return { ok: false, message: '箱里没有这种物质' }
+    const limit = this.extractableLimit(key)
+    if (limit <= 1e-9) return { ok: false, message: '这件物质现在还取不出来' }
+    const actual = Math.min(limit, Math.max(0, moles))
+    if (actual <= 1e-9) return { ok: false, message: '取出量必须大于 0' }
+
+    const speciesList = speciesForFormula(key).filter((item) => item.kind !== 'ion')
+    if (speciesList.length > 0) {
+      let left = actual
+      let chosen: Species | null = null
+      let chosenMoles = 0
+      for (const species of speciesList) {
+        if (left <= 1e-9) break
+        const available = this.state.amounts.get(species.id) ?? 0
+        const take = Math.min(available, left)
+        if (take <= 1e-9) continue
+        this.consumeSpecies(species.id, take)
+        if (take > chosenMoles) {
+          chosen = species
+          chosenMoles = take
+        }
+        left -= take
+      }
+      if (chosen) this.pushBench(chosen, actual, 0, key)
+    } else {
+      const ions = compoundIons(key)
+      if (!ions) return { ok: false, message: '这种物质取不出来' }
+      for (const ion of ions) {
+        this.consumeSpecies(ion.speciesId, ion.count * actual)
+      }
+      this.pushBenchLike(entry, actual, key)
+    }
+
+    entry.moles = Math.max(0, entry.moles - actual)
+    if (entry.moles <= 1e-9) this.state.compounds.delete(key)
+    this.afterExtract(`${entry.name} ${formatMolesText(actual)}`)
+    return { ok: true, message: `已取出${entry.name}` }
+  }
+
+  /** 按毫升取水：扣体积，同时按 20 mL/mol 扣水的物质的量 */
+  extractWater(ml: number): AddResult {
+    const actual = Math.min(this.state.volumeMl, Math.max(0, ml))
+    if (actual <= 1e-6) return { ok: false, message: '箱里没有水' }
+    this.state.volumeMl = Math.max(0, this.state.volumeMl - actual)
+
+    const moles = actual / WATER_ML_PER_MOL
+    const recorded = this.state.amounts.get('h2o') ?? 0
+    if (recorded > 0) {
+      this.state.amounts.set('h2o', Math.max(0, recorded - moles))
+      if ((this.state.amounts.get('h2o') ?? 0) <= EPS) this.state.amounts.delete('h2o')
+    }
+
+    this.pushBench(SPECIES_BY_ID.h2o, moles, actual, 'H2O')
+    this.afterExtract(`水 ${actual.toFixed(1)} mL`)
+    return { ok: true, message: '已取出水' }
+  }
+
+  /** 把实验台上的东西放回箱里 */
+  returnBenchItem(benchKey: string, moles = Number.POSITIVE_INFINITY): AddResult {
+    const item = this.state.bench.get(benchKey)
+    if (!item) return { ok: false, message: '实验台上没有这件物质' }
+    const take = Math.min(item.moles, Math.max(0, moles))
+    if (take <= 1e-9) return { ok: false, message: '放回量必须大于 0' }
+
+    const isWater = item.compoundKey === 'H2O'
+    if (isWater) {
+      const ml = take * WATER_ML_PER_MOL
+      if (this.state.volumeMl + ml > MAX_VOLUME_ML + EPS) {
+        return { ok: false, message: '箱里装不下这么多水' }
+      }
+      this.state.volumeMl += ml
+      this.state.amounts.set('h2o', (this.state.amounts.get('h2o') ?? 0) + take)
+    } else if (item.speciesId) {
+      const species = SPECIES_BY_ID[item.speciesId]
+      if (species.phase === 'g' && !this.sealed) {
+        return { ok: false, message: '敞口烧杯里放回气体，它会立刻逸出' }
+      }
+      this.addSpeciesBack(species, take)
+    } else {
+      const ions = compoundIons(item.compoundKey)
+      if (!ions) return { ok: false, message: '这件物质放不回去' }
+      for (const ion of ions) {
+        this.state.amounts.set(
+          ion.speciesId,
+          (this.state.amounts.get(ion.speciesId) ?? 0) + ion.count * take,
+        )
+      }
+    }
+
+    if (!isWater) {
+      const existing = this.state.compounds.get(item.compoundKey)
+      if (existing) {
+        existing.moles += take
+        // 放回来的东西是“投进容器的物质”，不是这次反应的生成物：
+        // 标注要回到反应物一侧，否则取出再放回会被当成产物。
+        existing.origin = 'reagent'
+      } else {
+        this.state.compounds.set(item.compoundKey, {
+          key: item.compoundKey,
+          formula: item.formula,
+          name: item.name,
+          color: item.color,
+          phase: item.phase,
+          moles: take,
+          origin: 'reagent',
+        })
+      }
+    }
+
+    item.moles -= take
+    item.volumeMl = isWater ? item.moles * WATER_ML_PER_MOL : 0
+    if (item.moles <= 1e-9) this.state.bench.delete(benchKey)
+
+    this.recomputeDerived()
+    this.log(`放回 ${item.name}`, 'info')
+    return { ok: true, message: `已放回${item.name}` }
+  }
+
+  /** 这件物质最多能取出多少：分子账本与真实存量取小 */
+  private extractableLimit(key: string): number {
+    const ledger = this.state.compounds.get(key)?.moles ?? 0
+    if (ledger <= 0) return 0
+    const speciesList = speciesForFormula(key).filter((item) => item.kind !== 'ion')
+    if (speciesList.length > 0) {
+      const chemical = speciesList.reduce(
+        (sum, species) => sum + (this.state.amounts.get(species.id) ?? 0),
+        0,
+      )
+      return Math.max(0, Math.min(ledger, chemical))
+    }
+    const ions = compoundIons(key)
+    if (!ions || ions.length === 0) return 0
+    const chemical = Math.min(
+      ...ions.map((ion) => (this.state.amounts.get(ion.speciesId) ?? 0) / ion.count),
+    )
+    return Math.max(0, Math.min(ledger, chemical))
+  }
+
+  private deductCompound(formula: string, moles: number): void {
+    const key = normalizeFormula(formula)
+    const entry = this.state.compounds.get(key)
+    if (!entry) return
+    entry.moles = Math.max(0, entry.moles - moles)
+    if (entry.moles <= 1e-9) this.state.compounds.delete(key)
+  }
+
+  private pushBench(
+    species: Species,
+    moles: number,
+    volumeMl: number,
+    compoundKey?: string,
+  ): void {
+    this.pushBenchLike(
+      {
+        formula: species.formula,
+        name: species.name,
+        color: species.color,
+        phase: species.phase,
+      },
+      moles,
+      compoundKey ?? normalizeFormula(species.formula),
+      species.id,
+      volumeMl,
+    )
+  }
+
+  /** 同一化学式同一相态合并成一条，显示累计量 */
+  private pushBenchLike(
+    info: { formula: string; name: string; color: string; phase: Phase },
+    moles: number,
+    compoundKey: string,
+    speciesId?: string,
+    volumeMl = 0,
+  ): void {
+    const benchKey = `${info.phase}|${normalizeFormula(info.formula)}`
+    const existing = this.state.bench.get(benchKey)
+    if (existing) {
+      existing.moles += moles
+      existing.volumeMl += volumeMl
+      existing.compoundKey = compoundKey
+      return
+    }
+    this.state.bench.set(benchKey, {
+      key: benchKey,
+      formula: info.formula,
+      name: info.name,
+      color: info.color,
+      phase: info.phase,
+      moles,
+      volumeMl,
+      speciesId,
+      compoundKey,
+    })
+  }
+
+  private addSpeciesBack(species: Species, moles: number): void {
+    this.state.amounts.set(species.id, (this.state.amounts.get(species.id) ?? 0) + moles)
+    if (species.isPrecipitate) {
+      this.state.suspended.set(species.id, (this.state.suspended.get(species.id) ?? 0) + moles)
+    }
+    if (species.phase === 'g') {
+      this.state.gases.set(species.id, (this.state.gases.get(species.id) ?? 0) + moles)
+    }
+    // 从实验台放回的物质按“加入的试剂”记账，标注回到反应物一侧。
+    // 产物水雾之类的视觉效果只认 origin === 'product'，放回的水不该再冒水雾。
+    this.state.origins.set(species.id, 'reagent')
+  }
+
+  /** 取出后统一重算；如果当前反应的反应物被拿走，反应就此中止 */
+  private afterExtract(label: string): void {
+    this.recomputeDerived()
+    this.log(`取出 ${label}`, 'info')
+    const active = this.state.active
+    if (!active) return
+    const stillEnough = active.reaction.reactants.every((entry) =>
+      this.hasEnough(entry.speciesId, entry.coeff),
+    )
+    if (!stillEnough) {
+      this.abortActive('反应中止：反应物被取出')
+    }
+  }
+
+  /** 中止反应：已经生成的部分保留，不倒退，也不写“反应完成” */
+  private abortActive(reason: string): void {
+    const active = this.state.active
+    if (!active) return
+    this.state.active = null
+    this.state.lastReactionId = active.reaction.id
+    this.log(reason, 'warn')
   }
 
   setSpeed(speed: number): void {
@@ -205,7 +497,7 @@ export class LabEngine {
   canAddReagent(reagentId: string): boolean {
     const reagent = REAGENTS_BY_ID[reagentId]
     if (!reagent) return false
-    // 气体只能充进密封的球形瓶
+    // 气体只能充进密闭的玻璃立方体
     if (reagent.addAnimation === 'gas') return this.sealed
     if (reagent.volumeMl <= 0) return true
     return this.state.volumeMl + reagent.volumeMl <= MAX_VOLUME_ML + EPS
@@ -219,7 +511,7 @@ export class LabEngine {
     if (reagent.addAnimation === 'gas' && !this.sealed) {
       return {
         ok: false,
-        message: '气体试剂只能充入球形瓶，请切换到「关注反应」视图。',
+        message: '气体试剂只能充入玻璃立方体，请切换到「关注反应」视图。',
       }
     }
     if (!this.canAddReagent(reagentId)) {
@@ -414,7 +706,8 @@ export class LabEngine {
     }
 
     if (step <= EPS) {
-      this.finishActive()
+      // 反应物被取走一类的意外中断：不能记成“反应完成”
+      this.abortActive('反应中止：反应物不足')
       return
     }
 
@@ -438,7 +731,7 @@ export class LabEngine {
           moles: amount,
           at: this.state.timeSec,
         })
-        // 密封的球形瓶：气体留在瓶内，可以继续参与下一步反应
+        // 密闭的玻璃立方体：气体留在箱内，可以继续参与下一步反应
         if (this.sealed) {
           this.state.amounts.set(species.id, (this.state.amounts.get(species.id) ?? 0) + amount)
         }
@@ -524,7 +817,7 @@ export class LabEngine {
     if (active.reaction.once) {
       this.state.completed.add(active.reaction.id)
     }
-    // 敞口容器里气体产物会逸出，标注随之收回；密封的球形瓶里气体留在瓶内
+    // 敞口容器里气体产物会逸出，标注随之收回；密闭的玻璃立方体里气体留在箱内
     if (!this.sealed) {
       for (const term of compoundEquation(active.reaction).right) {
         if (term.state === 'g') {
@@ -582,7 +875,7 @@ export class LabEngine {
   }
 
   /**
-   * 配比门控：用瓶内的物质的量算氧化剂 / 可燃物的摩尔比。
+   * 配比门控：用箱内的物质的量算氧化剂 / 可燃物的摩尔比。
    * 边界（例如恰好 O₂ : C = 1 : 1）两条路径都成立，交给 priority 决定。
    */
   private passesRatioGate(gate: RatioGate | undefined): boolean {
@@ -688,7 +981,56 @@ export class LabEngine {
     const gasMoles = gasMolesOf(this.state)
     const pressureKPa = pressureKPaOf(this.state)
 
-    // 瓶里此刻真正存在的气体：充入的 O₂、燃烧后剩下的 O₂、生成的 CO₂ 都在这里。
+    // 实验台：已经取出来、放在一旁的物质
+    const bench: BenchItemView[] = [...this.state.bench.values()]
+      .filter((item) => item.moles > 1e-7)
+      .map((item) => ({
+        key: item.key,
+        formula: item.formula,
+        name: item.name,
+        color: item.color,
+        phase: item.phase,
+        moles: item.moles,
+        volumeMl: item.volumeMl,
+        speciesId: item.speciesId,
+        compoundKey: item.compoundKey,
+      }))
+    bench.sort((a, b) => b.moles - a.moles)
+
+    // 箱里能取出的物质：分子账本逐条判断上限，水单列
+    const extractable: ExtractableView[] = []
+    for (const entry of this.state.compounds.values()) {
+      if (entry.moles <= 1e-7) continue
+      const limit = this.extractableLimit(entry.key)
+      if (limit <= 1e-7) continue
+      extractable.push({
+        key: entry.key,
+        formula: entry.formula,
+        name: entry.name,
+        color: entry.color,
+        phase: entry.phase,
+        maxMoles: limit,
+        unit: 'mmol',
+        ions: compoundIons(entry.key),
+        dissolved: entry.phase === 'aq',
+      })
+    }
+    if (this.state.volumeMl > 0.5) {
+      extractable.push({
+        key: 'H2O',
+        formula: 'H2O',
+        name: '水',
+        color: '#CFE8F0',
+        phase: 'l',
+        maxMoles: this.state.volumeMl / WATER_ML_PER_MOL,
+        unit: 'mL',
+        maxMl: this.state.volumeMl,
+        dissolved: false,
+      })
+    }
+    extractable.sort((a, b) => b.maxMoles - a.maxMoles)
+
+    // 箱里此刻真正存在的气体：充入的 O₂、燃烧后剩下的 O₂、生成的 CO₂ 都在这里。
     // 检验必须读这份，而不是“生成过什么”的 gases 账本。
     const vesselGases: { speciesId: string; moles: number }[] = []
     for (const [speciesId, moles] of this.state.amounts) {
@@ -701,6 +1043,8 @@ export class LabEngine {
     return {
       contents,
       compounds,
+      bench,
+      extractable,
       vessel: this.state.vessel,
       volumeMl: this.state.volumeMl,
       maxVolumeMl: MAX_VOLUME_ML,

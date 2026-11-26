@@ -68,14 +68,14 @@ export interface ReactionEffects {
   colorFrom?: string
   colorTo?: string
   thermal?: 'exo' | 'endo'
-  /** 燃烧火焰的主色，用于球形瓶里的火焰辉光 */
+  /** 燃烧火焰的主色，用于玻璃立方体里的火焰辉光 */
   flame?: 'orange' | 'blue' | 'violet' | 'white'
-  /** 产物水在瓶壁上凝结成水雾（氢气燃烧这类反应） */
+  /** 产物水在箱壁上凝结成水雾（氢气燃烧这类反应） */
   condensation?: boolean
 }
 
-/** 容器形态：球形瓶是概念容器（密封），烧杯是真实仪器（敞开） */
-export type VesselKind = 'sphere' | 'beaker'
+/** 容器形态：玻璃立方体是概念容器（密封），烧杯是真实仪器（敞开） */
+export type VesselKind = 'cube' | 'beaker'
 
 /**
  * 反应条件：需要人（学生）动手给出的外部条件，未开启时相关反应不会发生。
@@ -84,7 +84,7 @@ export type VesselKind = 'sphere' | 'beaker'
 export type OperationKind = 'ignite' | 'heat' | 'highHeat' | 'electrolysis'
 
 /**
- * 配比门控：瓶内氧化剂与可燃物的摩尔比落在 [min, max] 内，反应才可能发生。
+ * 配比门控：箱内氧化剂与可燃物的摩尔比落在 [min, max] 内，反应才可能发生。
  * 用来区分“氧气充足”与“氧气不足”两条燃烧路径——同一个可燃物，
  * 比例不同走不同的反应，而不是靠优先级硬掰。
  */
@@ -173,9 +173,53 @@ export interface CompoundView {
   origin: SpeciesOrigin
 }
 
+/** 实验台上已经取出来的物质 */
+export interface BenchItemView {
+  /** 合并键：相态 + 化学式，同一种物质同一种相态合并成一条 */
+  key: string
+  formula: string
+  name: string
+  color: string
+  phase: Phase
+  moles: number
+  /** 取出的是水时记录毫升数，其它物质为 0 */
+  volumeMl: number
+  /** 单物种物质记下来源物种，放回时直接还原 */
+  speciesId?: string
+  /** 分子账本里的化学式键 */
+  compoundKey: string
+}
+
+/**
+ * 箱里可以取出的物质，按「化学式」聚合。
+ * 溶液中的离子不在这里，可溶盐按化学计量折算成离子取出。
+ */
+export interface ExtractableView {
+  /** 化学式归一化键，作为唯一标识 */
+  key: string
+  formula: string
+  name: string
+  color: string
+  phase: Phase
+  /** 这一行最多能取出多少（mol），受分子账本与离子存量双重限制 */
+  maxMoles: number
+  /** 水的计量单位按 mL 更直观 */
+  unit: 'mmol' | 'mL'
+  /** unit 为 mL 时的上限 */
+  maxMl?: number
+  /** 可溶盐的组成离子，用于在界面上说明“取走它等于取走什么” */
+  ions?: { speciesId: string; count: number }[]
+  /** 箱里没有独立物种、只存在于溶液中的物质 */
+  dissolved: boolean
+}
+
 export interface LabSnapshot {
   contents: ContentView[]
   compounds: CompoundView[]
+  /** 实验台上已经取出来的物质 */
+  bench: BenchItemView[]
+  /** 箱里此刻可以取出的物质（按化学式） */
+  extractable: ExtractableView[]
   /** 当前容器形态 */
   vessel: VesselKind
   volumeMl: number
@@ -185,15 +229,15 @@ export interface LabSnapshot {
   solutionColor: string
   turbidity: number
   turbidityColor: string
-  /** 瓶内气体总物质的量（mol） */
+  /** 箱内气体总物质的量（mol） */
   gasMoles: number
-  /** 瓶内气体压强（kPa），球形瓶按理想气体估算 */
+  /** 箱内气体压强（kPa），玻璃立方体按理想气体估算 */
   pressureKPa: number
   activeReaction: ActiveReactionView | null
   lastReactionId: string | null
   log: LogEntry[]
   indicators: string[]
-  /** 瓶里实际存在的气体（含充入的与反应生成的），检验以此为准 */
+  /** 箱里实际存在的气体（含充入的与反应生成的），检验以此为准 */
   vesselGases: { speciesId: string; moles: number }[]
   /** 已逸出 / 生成过的气体账本，敞口烧杯用它记录逸出产物 */
   gases: { speciesId: string; moles: number }[]

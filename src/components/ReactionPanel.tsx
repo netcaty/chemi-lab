@@ -66,7 +66,7 @@ export function ReactionPanel() {
                       : '溶液变化'}
             </span>
             <span className="reaction-foot-text">
-              {active ? '观察瓶内的变化，或切换到微观视图' : '可以继续加入试剂'}
+              {active ? '观察箱内的变化，或切换到微观视图' : '可以继续加入试剂'}
             </span>
           </div>
         </>

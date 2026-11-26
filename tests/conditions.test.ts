@@ -109,7 +109,7 @@ describe('加热类实验', () => {
     expect(moles(engine, 'k2mno4')).toBeCloseTo(0.005, 5)
     expect(moles(engine, 'mno2')).toBeCloseTo(0.005, 5)
     expect(moles(engine, 'o2')).toBeCloseTo(0.005, 5)
-    // 氧气留在密封瓶里，瓶内从“无气体”变成有 5 mmol 氧气
+    // 氧气留在密封箱里，箱内从“无气体”变成有 5 mmol 氧气
     expect(snapshot.gasMoles).toBeCloseTo(0.005, 5)
     expect(snapshot.pressureKPa).toBeGreaterThan(20)
   })

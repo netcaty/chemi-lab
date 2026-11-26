@@ -10,10 +10,34 @@ import { REACTIONS_BY_ID } from '../domain/reactions'
 import { REAGENTS_BY_ID } from '../domain/reagents'
 import { getSpecies } from '../domain/species'
 import type { EngineEvent, Species } from '../domain/types'
-import { PALETTE, SPHERE, clamp, easeOutCubic, mulberry32 } from './theme'
+import { CUBE, PALETTE, clamp, easeOutCubic, mulberry32 } from './theme'
 
 const SCENE_W = 900
 const SCENE_H = 640
+
+/** 前表面（外沿）四条边 */
+const FRONT = {
+  left: CUBE.cx - CUBE.half,
+  right: CUBE.cx + CUBE.half,
+  top: CUBE.cy - CUBE.half,
+  bottom: CUBE.cy + CUBE.half,
+}
+
+/** 内壁：液体、沉淀、粒子都在这一块方形里计算 */
+const INNER = {
+  left: CUBE.cx - CUBE.innerHalf,
+  right: CUBE.cx + CUBE.innerHalf,
+  top: CUBE.cy - CUBE.innerHalf,
+  bottom: CUBE.cy + CUBE.innerHalf,
+}
+
+/** 背面（外沿）四条边，由前表面沿进深方向平移得到 */
+const BACK = {
+  left: FRONT.left + CUBE.depthX,
+  right: FRONT.right + CUBE.depthX,
+  top: FRONT.top + CUBE.depthY,
+  bottom: FRONT.bottom + CUBE.depthY,
+}
 
 const FLAME_COLORS: Record<string, string> = {
   orange: '#FF9B52',
@@ -70,18 +94,50 @@ function roundRectPath(
   ctx.closePath()
 }
 
-/** 球缺高度：给定体积占球体的比例，二分求出对应的液面高度 */
-function capHeight(fraction: number, radius: number): number {
-  const target = clamp(fraction, 0, 1)
-  let low = 0
-  let high = radius * 2
-  for (let i = 0; i < 26; i += 1) {
-    const mid = (low + high) / 2
-    const volume = (mid * mid * (3 * radius - mid)) / (4 * radius * radius * radius)
-    if (volume < target) low = mid
-    else high = mid
-  }
-  return (low + high) / 2
+/** 前表面的内壁方形 */
+function pathInner(ctx: CanvasRenderingContext2D) {
+  ctx.beginPath()
+  ctx.rect(INNER.left, INNER.top, CUBE.innerHalf * 2, CUBE.innerHalf * 2)
+}
+
+/** 前表面（外沿）方形 */
+function pathFront(ctx: CanvasRenderingContext2D) {
+  ctx.beginPath()
+  ctx.rect(FRONT.left, FRONT.top, CUBE.half * 2, CUBE.half * 2)
+}
+
+/** 顶面：向右上方退进去的平行四边形 */
+function pathTopFace(ctx: CanvasRenderingContext2D) {
+  ctx.beginPath()
+  ctx.moveTo(FRONT.left, FRONT.top)
+  ctx.lineTo(FRONT.right, FRONT.top)
+  ctx.lineTo(BACK.right, BACK.top)
+  ctx.lineTo(BACK.left, BACK.top)
+  ctx.closePath()
+}
+
+/** 右侧面 */
+function pathSideFace(ctx: CanvasRenderingContext2D) {
+  ctx.beginPath()
+  ctx.moveTo(FRONT.right, FRONT.top)
+  ctx.lineTo(BACK.right, BACK.top)
+  ctx.lineTo(BACK.right, BACK.bottom)
+  ctx.lineTo(FRONT.right, FRONT.bottom)
+  ctx.closePath()
+}
+
+/**
+ * 内壁上的一块竖直四边形：给「右侧面里看得见的液体」用。
+ * 前表面与右侧面共享右边这条棱，液面在 3D 里是水平面，
+ * 斜投影之后在右侧面上表现为向右上抬升的一条斜边。
+ */
+function pathInnerSide(ctx: CanvasRenderingContext2D, top: number, bottom: number) {
+  ctx.beginPath()
+  ctx.moveTo(INNER.right, top)
+  ctx.lineTo(INNER.right + CUBE.depthX, top + CUBE.depthY)
+  ctx.lineTo(INNER.right + CUBE.depthX, bottom + CUBE.depthY)
+  ctx.lineTo(INNER.right, bottom)
+  ctx.closePath()
 }
 
 interface Mote {
@@ -134,13 +190,15 @@ interface Pour {
 }
 
 /**
- * 「关注反应」用的概念容器：一个球形玻璃瓶。
+ * 「关注反应」用的概念容器：一个密闭的透明玻璃立方体。
  *
- * 现实里并不存在这种容器，它把实验简化成“一个能装下任何试剂、看得见任何现象的球”：
- * 液体沉在球底形成球缺，气体占满上方空腔，白烟、水雾、火焰都在球内演化。
+ * 现实里并不存在这种容器，它把实验简化成“一个能装下任何试剂、看得见任何现象的箱子”：
+ * 液体沉在箱底，气体充满整个箱体，白烟、水雾、火焰都在箱内演化。
+ * 立方体是密封的（没有瓶口），但它仍然接受试剂——加试剂的动画从顶面注入，
+ * 这一点和原来“有瓶颈却是密封的”是同一套设定。
  * 同一种体系切到「关注操作」时仍然用真实烧杯绘制，两边共用同一份引擎状态。
  */
-export class SphereRenderer {
+export class VesselRenderer {
   private time = 0
   private volume = 0
   private color = PALETTE.glass
@@ -172,11 +230,10 @@ export class SphereRenderer {
   }
 
   private makeMote(): Mote {
-    const angle = this.rand() * Math.PI * 2
-    const radius = Math.sqrt(this.rand()) * (SPHERE.innerRadius - 14)
+    const span = CUBE.innerHalf - 14
     return {
-      x: SPHERE.cx + Math.cos(angle) * radius,
-      y: SPHERE.cy + Math.sin(angle) * radius,
+      x: CUBE.cx + (this.rand() * 2 - 1) * span,
+      y: CUBE.cy + (this.rand() * 2 - 1) * span,
       vx: (this.rand() - 0.5) * 9,
       vy: (this.rand() - 0.5) * 9 - 3,
       r: 1 + this.rand() * 1.3,
@@ -207,8 +264,8 @@ export class SphereRenderer {
       } else if (event.type === 'reaction-end') {
         this.endFlash = 1
       } else if (event.type === 'reset') {
-        // 重来一次：瓶里的所有视觉残留都清掉，
-        // 否则上一场的火焰、瓶壁水雾、烟点会带到下一场实验里
+        // 重来一次：箱里的所有视觉残留都清掉，
+        // 否则上一场的火焰、箱壁水雾、烟点会带到下一场实验里
         this.pours = []
         this.smoke = []
         this.embers = []
@@ -248,7 +305,7 @@ export class SphereRenderer {
     const burning = Boolean(state.active?.reaction.effects?.flame)
     this.activeFlame += ((burning ? 1 : 0) - this.activeFlame) * Math.min(1, dt * 5)
 
-    // 瓶内气体：总量与主色
+    // 箱内气体：总量与主色
     let gasMoles = 0
     let dominant: Species | null = null
     for (const [speciesId, moles] of state.amounts) {
@@ -262,7 +319,7 @@ export class SphereRenderer {
       this.gasColor = this.mix(this.gasColor, dominant.color, Math.min(1, dt * 2))
     }
 
-    // 瓶壁水雾：由“生成水”的反应点亮，之后缓慢消退
+    // 箱壁水雾：由“生成水”的反应点亮，之后缓慢消退
     const water = state.compounds.get('H2O')
     const hasWater = Boolean(water && water.moles > 1e-5 && water.origin === 'product')
     const waterTarget = hasWater ? 1 : 0
@@ -277,7 +334,7 @@ export class SphereRenderer {
       mote.phase += dt * 0.9
       mote.x += (mote.vx + Math.sin(mote.phase) * 4) * dt
       mote.y += (mote.vy + Math.cos(mote.phase * 1.3) * 3) * dt
-      this.keepInsideSphere(mote, 12)
+      this.keepInsideCube(mote, 12)
     }
 
     // 白烟：沉淀/烟状产物持续生成细小颗粒
@@ -308,7 +365,7 @@ export class SphereRenderer {
       return item.life > 0
     })
 
-    // 溶液里冒泡（球形瓶里也能做溶液实验）
+    // 溶液里冒泡（立方体里也能做溶液实验）
     for (const [speciesId, moles] of state.gases) {
       const previous = this.lastGas.get(speciesId) ?? 0
       this.lastGas.set(speciesId, moles)
@@ -327,7 +384,8 @@ export class SphereRenderer {
       return bubble.alpha > 0.02 && bubble.y > liquidTop
     })
 
-    if (Math.max(this.flash, this.activeFlame) > 0.12) {
+    // 火花只属于燃烧：沉淀、中和这类反应只有闪光，不该溅出火星
+    if (this.flameCapable && Math.max(this.flash, this.activeFlame) > 0.12) {
       const count = Math.round(Math.max(this.flash, this.activeFlame) * 4)
       for (let i = 0; i < count; i += 1) this.spawnEmber()
     }
@@ -353,27 +411,21 @@ export class SphereRenderer {
     })
   }
 
-  private keepInsideSphere(point: { x: number; y: number }, margin: number) {
-    const dx = point.x - SPHERE.cx
-    const dy = point.y - SPHERE.cy
-    const distance = Math.hypot(dx, dy)
-    const limit = SPHERE.innerRadius - margin
-    if (distance <= limit) return
-    point.x = SPHERE.cx + (dx / (distance || 1)) * limit
-    point.y = SPHERE.cy + (dy / (distance || 1)) * limit
+  private keepInsideCube(point: { x: number; y: number }, margin: number) {
+    const limit = CUBE.innerHalf - margin
+    point.x = clamp(point.x, CUBE.cx - limit, CUBE.cx + limit)
+    point.y = clamp(point.y, CUBE.cy - limit, CUBE.cy + limit)
   }
 
   private spawnSmoke() {
-    const radius = SPHERE.innerRadius
-    // 有液体时烟点只出现在液体里（浑浊），没有液体时弥漫整个球
+    // 有液体时烟点只出现在液体里（浑浊），没有液体时弥漫整个箱体
     if (this.volume > 1) {
       const top = this.liquidTop() + 5
-      const bottom = SPHERE.cy + radius - 6
-      const y = top + this.rand() * Math.max(4, bottom - top)
-      const chord = Math.sqrt(Math.max(0, radius * radius - (y - SPHERE.cy) ** 2)) * 0.9
+      const bottom = INNER.bottom - 6
+      const span = CUBE.innerHalf - 10
       this.smoke.push({
-        x: SPHERE.cx + (this.rand() - 0.5) * 2 * chord,
-        y,
+        x: CUBE.cx + (this.rand() * 2 - 1) * span,
+        y: top + this.rand() * Math.max(4, bottom - top),
         vx: (this.rand() - 0.5) * 10,
         // 溶液里的沉淀颗粒要往下沉，不能像气泡那样飘
         vy: 4 + this.rand() * 8,
@@ -384,11 +436,10 @@ export class SphereRenderer {
       })
       return
     }
-    const angle = this.rand() * Math.PI * 2
-    const distance = Math.sqrt(this.rand()) * (radius - 24)
+    const span = CUBE.innerHalf - 24
     this.smoke.push({
-      x: SPHERE.cx + Math.cos(angle) * distance,
-      y: SPHERE.cy + Math.sin(angle) * distance,
+      x: CUBE.cx + (this.rand() * 2 - 1) * span,
+      y: CUBE.cy + (this.rand() * 2 - 1) * span,
       vx: (this.rand() - 0.5) * 14,
       vy: (this.rand() - 0.5) * 10,
       r: 2.4 + this.rand() * 5.2,
@@ -400,8 +451,8 @@ export class SphereRenderer {
 
   private spawnBubble(species: Species) {
     this.bubbles.push({
-      x: SPHERE.cx + (this.rand() - 0.5) * 180,
-      y: SPHERE.cy + SPHERE.innerRadius - 18 - this.rand() * 40,
+      x: CUBE.cx + (this.rand() - 0.5) * (CUBE.innerHalf * 2 - 40),
+      y: INNER.bottom - 18 - this.rand() * 40,
       r: 1.8 + this.rand() * 3.6,
       speed: 34 + this.rand() * 46,
       phase: this.rand() * Math.PI * 2,
@@ -411,8 +462,8 @@ export class SphereRenderer {
   }
 
   private spawnEmber() {
-    const x = SPHERE.cx + (this.rand() - 0.5) * 70
-    const y = SPHERE.cy + SPHERE.innerRadius - 46 - this.rand() * 20
+    const x = CUBE.cx + (this.rand() - 0.5) * 70
+    const y = INNER.bottom - 46 - this.rand() * 20
     this.embers.push({
       x,
       y,
@@ -429,25 +480,24 @@ export class SphereRenderer {
     return clamp(this.volume / MAX_VOLUME_ML, 0, 1)
   }
 
+  /** 立方体截面是等宽的，液面高度与体积成正比——不需要球缺那种二分 */
   private liquidTop(): number {
-    const radius = SPHERE.innerRadius
-    if (this.fill <= 0.002) return SPHERE.cy + radius
-    return SPHERE.cy + radius - capHeight(this.fill, radius)
+    if (this.fill <= 0.002) return INNER.bottom
+    return INNER.bottom - this.fill * CUBE.innerHalf * 2
   }
 
-  private clipSphere(ctx: CanvasRenderingContext2D) {
-    ctx.beginPath()
-    ctx.arc(SPHERE.cx, SPHERE.cy, SPHERE.innerRadius, 0, Math.PI * 2)
+  private clipInner(ctx: CanvasRenderingContext2D) {
+    pathInner(ctx)
     ctx.clip()
   }
 
   draw(ctx: CanvasRenderingContext2D, state: EngineState) {
     this.drawBackdrop(ctx)
     this.drawGlassBack(ctx)
+    this.drawGas(ctx)
 
     ctx.save()
-    this.clipSphere(ctx)
-    this.drawGas(ctx)
+    this.clipInner(ctx)
     this.drawLiquid(ctx)
     this.drawSediment(ctx, state)
     this.drawBulkSolids(ctx, state)
@@ -458,8 +508,12 @@ export class SphereRenderer {
     this.drawEmbers(ctx)
     ctx.restore()
 
+    // 右侧面里看得见的液体：在裁剪区之外单独画，液面沿着进深方向斜上去
+    this.drawSideLiquid(ctx)
+    // 顶面投下来的光落在液面上
+    this.drawLiquidSurface(ctx)
+
     this.drawGlassFront(ctx)
-    this.drawNeck(ctx)
     this.drawHeatSource(ctx, state)
     this.drawElectrodes(ctx, state)
     this.drawPours(ctx)
@@ -497,12 +551,12 @@ export class SphereRenderer {
 
     ctx.save()
     const halo = ctx.createRadialGradient(
-      SPHERE.cx,
-      SPHERE.cy - 30,
+      CUBE.cx,
+      CUBE.cy - 30,
       40,
-      SPHERE.cx,
-      SPHERE.cy,
-      SPHERE.radius * 2.1,
+      CUBE.cx,
+      CUBE.cy,
+      CUBE.half * 2.2,
     )
     halo.addColorStop(0, 'rgba(255,255,255,0.85)')
     halo.addColorStop(0.5, 'rgba(255,252,244,0.4)')
@@ -511,10 +565,23 @@ export class SphereRenderer {
     ctx.fillRect(0, 0, SCENE_W, SCENE_H)
     ctx.restore()
 
+    // 落地阴影：立方体是方的，投影也就跟着偏方一点
     ctx.save()
-    ctx.fillStyle = 'rgba(72,92,84,0.14)'
+    const shadowCx = CUBE.cx + CUBE.depthX / 2
+    const shadow = ctx.createRadialGradient(
+      shadowCx,
+      CUBE.floorShadowY,
+      8,
+      shadowCx,
+      CUBE.floorShadowY,
+      CUBE.half + 44,
+    )
+    shadow.addColorStop(0, 'rgba(72,92,84,0.2)')
+    shadow.addColorStop(0.55, 'rgba(72,92,84,0.09)')
+    shadow.addColorStop(1, 'rgba(72,92,84,0)')
+    ctx.fillStyle = shadow
     ctx.beginPath()
-    ctx.ellipse(SPHERE.cx, SPHERE.floorShadowY, 148, 15, 0, 0, Math.PI * 2)
+    ctx.ellipse(shadowCx, CUBE.floorShadowY, CUBE.half + 34, 22, 0, 0, Math.PI * 2)
     ctx.fill()
     ctx.restore()
 
@@ -522,7 +589,7 @@ export class SphereRenderer {
     ctx.fillStyle = 'rgba(28,42,35,0.4)'
     ctx.font = '600 10px "PingFang SC", "Microsoft YaHei", sans-serif'
     ctx.textAlign = 'left'
-    ctx.fillText('CHEMI LAB · SPHERE 01', 58, 232)
+    ctx.fillText('CHEMI LAB · CUBE 01', 58, 232)
     ctx.fillStyle = 'rgba(28,42,35,0.22)'
     ctx.font = '500 9px "PingFang SC", "Microsoft YaHei", sans-serif'
     ctx.fillText('概念容器 / CONCEPT VESSEL', 58, 250)
@@ -531,55 +598,84 @@ export class SphereRenderer {
 
   private drawGlassBack(ctx: CanvasRenderingContext2D) {
     ctx.save()
-    const glass = ctx.createRadialGradient(
-      SPHERE.cx - 48,
-      SPHERE.cy - 66,
-      18,
-      SPHERE.cx,
-      SPHERE.cy,
-      SPHERE.radius,
-    )
-    glass.addColorStop(0, 'rgba(255,255,255,0.72)')
-    glass.addColorStop(0.62, 'rgba(228,240,241,0.42)')
-    glass.addColorStop(1, 'rgba(203,222,226,0.5)')
-    ctx.fillStyle = glass
-    ctx.beginPath()
-    ctx.arc(SPHERE.cx, SPHERE.cy, SPHERE.radius, 0, Math.PI * 2)
+
+    // 顶面：光从上方来，最亮
+    const top = ctx.createLinearGradient(0, BACK.top, 0, FRONT.top)
+    top.addColorStop(0, 'rgba(255,255,255,0.82)')
+    top.addColorStop(0.6, 'rgba(232,243,245,0.6)')
+    top.addColorStop(1, 'rgba(214,232,236,0.5)')
+    pathTopFace(ctx)
+    ctx.fillStyle = top
     ctx.fill()
 
-    // 球底的一点点玻璃厚度
-    ctx.clip()
-    const bottom = ctx.createLinearGradient(
-      0,
-      SPHERE.cy + SPHERE.radius - 60,
-      0,
-      SPHERE.cy + SPHERE.radius,
+    // 右侧面：偏一点冷灰，把厚度做出来
+    const side = ctx.createLinearGradient(FRONT.right, 0, BACK.right, 0)
+    side.addColorStop(0, 'rgba(219,235,239,0.55)')
+    side.addColorStop(1, 'rgba(196,220,226,0.68)')
+    pathSideFace(ctx)
+    ctx.fillStyle = side
+    ctx.fill()
+
+    // 前表面：极淡的玻璃底色，让后面的液体颜色吃得准
+    const front = ctx.createLinearGradient(0, FRONT.top, 0, FRONT.bottom)
+    front.addColorStop(0, 'rgba(255,255,255,0.42)')
+    front.addColorStop(0.5, 'rgba(236,246,248,0.28)')
+    front.addColorStop(1, 'rgba(206,226,230,0.44)')
+    pathFront(ctx)
+    ctx.fillStyle = front
+    ctx.fill()
+
+    // 内壁的一圈暗角：没有它，白色沉淀/白烟在近白的底色上完全看不出来
+    const vignette = ctx.createRadialGradient(
+      CUBE.cx,
+      CUBE.cy,
+      CUBE.innerHalf * 0.45,
+      CUBE.cx,
+      CUBE.cy,
+      CUBE.innerHalf * 1.32,
     )
-    bottom.addColorStop(0, 'rgba(148,178,182,0)')
-    bottom.addColorStop(1, 'rgba(148,178,182,0.24)')
-    ctx.fillStyle = bottom
-    ctx.fillRect(
-      SPHERE.cx - SPHERE.radius,
-      SPHERE.cy + SPHERE.radius - 60,
-      SPHERE.radius * 2,
-      60,
-    )
+    vignette.addColorStop(0, 'rgba(96,132,140,0)')
+    vignette.addColorStop(0.68, 'rgba(96,132,140,0.05)')
+    vignette.addColorStop(1, 'rgba(96,132,140,0.16)')
+    ctx.fillStyle = vignette
+    pathInner(ctx)
+    ctx.fill()
+
+    // 背面两条可见的棱（顶边与右边），内壁边缘浅浅一道
+    ctx.lineWidth = 1.2
+    ctx.strokeStyle = 'rgba(122,164,172,0.32)'
+    ctx.beginPath()
+    ctx.moveTo(BACK.left, BACK.top)
+    ctx.lineTo(BACK.right, BACK.top)
+    ctx.lineTo(BACK.right, BACK.bottom)
+    ctx.stroke()
+
+    ctx.lineWidth = 1
+    ctx.strokeStyle = 'rgba(126,166,172,0.22)'
+    ctx.beginPath()
+    ctx.rect(INNER.left, INNER.top, CUBE.innerHalf * 2, CUBE.innerHalf * 2)
+    ctx.stroke()
+
     ctx.restore()
   }
 
   private drawGas(ctx: CanvasRenderingContext2D) {
     const density = clamp(this.gasMoles / 0.12, 0, 1)
     if (density < 0.01) return
+    const alpha = 0.13 + density * 0.26
     ctx.save()
-    ctx.fillStyle = withAlpha(this.gasColor, 0.13 + density * 0.26)
-    ctx.fillRect(
-      SPHERE.cx - SPHERE.radius,
-      SPHERE.cy - SPHERE.radius,
-      SPHERE.radius * 2,
-      SPHERE.radius * 2,
-    )
-    // 气体本身几乎无色，用漂浮的小颗粒表达“瓶里充满了气体”
+    ctx.fillStyle = withAlpha(this.gasColor, alpha)
+    pathInner(ctx)
+    ctx.fill()
+    // 右侧面也能看见箱里的气体，透明度略高一点就像透过第二层玻璃
+    ctx.fillStyle = withAlpha(this.gasColor, alpha * 0.62)
+    pathInnerSide(ctx, INNER.top, INNER.bottom)
+    ctx.fill()
+
+    // 气体本身几乎无色，用漂浮的小颗粒表达“箱里充满了气体”
     const moteColor = shade(this.gasColor, 0.24)
+    ctx.save()
+    this.clipInner(ctx)
     for (const mote of this.motes) {
       ctx.globalAlpha = 0.16 + density * 0.3
       ctx.fillStyle = moteColor
@@ -588,39 +684,94 @@ export class SphereRenderer {
       ctx.fill()
     }
     ctx.restore()
+    ctx.restore()
   }
 
   private drawLiquid(ctx: CanvasRenderingContext2D) {
     if (this.volume < 0.4) return
     const top = this.liquidTop()
-    const radius = SPHERE.innerRadius
-    const dy = top - SPHERE.cy
-    const halfWidth = Math.sqrt(Math.max(0, radius * radius - dy * dy))
 
     ctx.save()
-    const body = ctx.createLinearGradient(0, top, 0, SPHERE.cy + radius)
-    body.addColorStop(0, withAlpha(this.color, 0.42))
-    body.addColorStop(0.45, withAlpha(this.color, 0.6))
-    body.addColorStop(1, withAlpha(this.color, 0.78))
+    const body = ctx.createLinearGradient(0, top, 0, INNER.bottom)
+    body.addColorStop(0, withAlpha(this.color, 0.44))
+    body.addColorStop(0.5, withAlpha(this.color, 0.6))
+    body.addColorStop(1, withAlpha(this.color, 0.76))
     ctx.fillStyle = body
-    ctx.fillRect(SPHERE.cx - radius, top, radius * 2, SPHERE.cy + radius - top)
+    ctx.fillRect(INNER.left, top, CUBE.innerHalf * 2, INNER.bottom - top)
 
     if (this.turbidity > 0.02) {
-      ctx.globalAlpha = clamp(this.turbidity * 0.8, 0, 0.82)
+      ctx.globalAlpha = clamp(this.turbidity * 0.72, 0, 0.76)
       ctx.fillStyle = this.turbidityColor
-      ctx.fillRect(SPHERE.cx - radius, top, radius * 2, SPHERE.cy + radius - top)
+      ctx.fillRect(INNER.left, top, CUBE.innerHalf * 2, INNER.bottom - top)
       ctx.globalAlpha = 1
     }
 
-    // 液面：因为球壁是弧形的，水平面是一段椭圆
-    ctx.fillStyle = withAlpha(this.color, 0.5)
-    ctx.beginPath()
-    ctx.ellipse(SPHERE.cx, top, Math.max(4, halfWidth), 9, 0, 0, Math.PI * 2)
+    // 液体自身的厚度：越靠下越暗一点，浅色浑浊液才不会和空箱壁糊成一片
+    const depth = ctx.createLinearGradient(0, top, 0, INNER.bottom)
+    depth.addColorStop(0, 'rgba(62,92,98,0)')
+    depth.addColorStop(1, 'rgba(62,92,98,0.16)')
+    ctx.fillStyle = depth
+    ctx.fillRect(INNER.left, top, CUBE.innerHalf * 2, INNER.bottom - top)
+    ctx.restore()
+  }
+
+  private drawSideLiquid(ctx: CanvasRenderingContext2D) {
+    if (this.volume < 0.4) return
+    const top = this.liquidTop()
+    ctx.save()
+    const body = ctx.createLinearGradient(INNER.right, 0, INNER.right + CUBE.depthX, 0)
+    body.addColorStop(0, withAlpha(this.color, 0.66))
+    body.addColorStop(1, withAlpha(shade(this.color, 0.16), 0.78))
+    ctx.fillStyle = body
+    pathInnerSide(ctx, top, INNER.bottom)
     ctx.fill()
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)'
+
+    if (this.turbidity > 0.02) {
+      ctx.globalAlpha = clamp(this.turbidity * 0.7, 0, 0.7)
+      ctx.fillStyle = this.turbidityColor
+      pathInnerSide(ctx, top, INNER.bottom)
+      ctx.fill()
+      ctx.globalAlpha = 1
+    }
+    ctx.restore()
+  }
+
+  /** 液面：斜投影下是一个平行四边形，看得见“水面”才有立体感 */
+  private drawLiquidSurface(ctx: CanvasRenderingContext2D) {
+    if (this.volume < 0.4) return
+    const top = this.liquidTop()
+    ctx.save()
+    ctx.beginPath()
+    ctx.moveTo(INNER.left, top)
+    ctx.lineTo(INNER.right, top)
+    ctx.lineTo(INNER.right + CUBE.depthX, top + CUBE.depthY)
+    ctx.lineTo(INNER.left + CUBE.depthX, top + CUBE.depthY)
+    ctx.closePath()
+    ctx.fillStyle = withAlpha(this.color, 0.18)
+    ctx.fill()
+    // 水面在 3D 里是一块水平面：前缘实、两侧与后缘虚
+    ctx.strokeStyle = 'rgba(62,92,98,0.34)'
+    ctx.lineWidth = 1.6
+    ctx.beginPath()
+    ctx.moveTo(INNER.left, top)
+    ctx.lineTo(INNER.right, top)
+    ctx.stroke()
+    ctx.strokeStyle = 'rgba(62,92,98,0.18)'
     ctx.lineWidth = 1.2
     ctx.beginPath()
-    ctx.ellipse(SPHERE.cx, top + 0.6, Math.max(4, halfWidth - 2), 7, 0, 0.1, Math.PI - 0.1)
+    ctx.moveTo(INNER.left, top)
+    ctx.lineTo(INNER.left + CUBE.depthX, top + CUBE.depthY)
+    ctx.moveTo(INNER.right, top)
+    ctx.lineTo(INNER.right + CUBE.depthX, top + CUBE.depthY)
+    ctx.moveTo(INNER.left + CUBE.depthX, top + CUBE.depthY)
+    ctx.lineTo(INNER.right + CUBE.depthX, top + CUBE.depthY)
+    ctx.stroke()
+    // 前缘的一条亮线，压在暗边上面，玻璃才有厚度
+    ctx.strokeStyle = 'rgba(255,255,255,0.72)'
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(INNER.left, top + 1.4)
+    ctx.lineTo(INNER.right, top + 1.4)
     ctx.stroke()
     ctx.restore()
   }
@@ -633,21 +784,20 @@ export class SphereRenderer {
       total += moles
     }
     if (total <= 1e-6) return
-    const radius = SPHERE.innerRadius
     const height = clamp(10 + total * 1600, 10, 46)
-    const y = SPHERE.cy + radius - height
+    const y = INNER.bottom - height
 
     ctx.save()
-    const body = ctx.createLinearGradient(0, y, 0, SPHERE.cy + radius)
+    const body = ctx.createLinearGradient(0, y, 0, INNER.bottom)
     body.addColorStop(0, withAlpha(this.turbidityColor, 0.98))
     body.addColorStop(1, withAlpha(shade(this.turbidityColor, 0.22), 0.98))
     ctx.fillStyle = body
     ctx.beginPath()
-    ctx.moveTo(SPHERE.cx - radius, y + 4)
-    ctx.quadraticCurveTo(SPHERE.cx - radius * 0.45, y - 8, SPHERE.cx, y - 2)
-    ctx.quadraticCurveTo(SPHERE.cx + radius * 0.45, y + 6, SPHERE.cx + radius, y + 2)
-    ctx.lineTo(SPHERE.cx + radius, SPHERE.cy + radius)
-    ctx.lineTo(SPHERE.cx - radius, SPHERE.cy + radius)
+    ctx.moveTo(INNER.left, y + 3)
+    ctx.quadraticCurveTo(CUBE.cx - CUBE.innerHalf * 0.45, y - 7, CUBE.cx, y - 2)
+    ctx.quadraticCurveTo(CUBE.cx + CUBE.innerHalf * 0.45, y + 5, INNER.right, y + 2)
+    ctx.lineTo(INNER.right, INNER.bottom)
+    ctx.lineTo(INNER.left, INNER.bottom)
     ctx.closePath()
     ctx.fill()
 
@@ -655,9 +805,9 @@ export class SphereRenderer {
     ctx.strokeStyle = withAlpha(shade(this.turbidityColor, 0.5), 0.62)
     ctx.lineWidth = 1.6
     ctx.beginPath()
-    ctx.moveTo(SPHERE.cx - radius, y + 4)
-    ctx.quadraticCurveTo(SPHERE.cx - radius * 0.45, y - 8, SPHERE.cx, y - 2)
-    ctx.quadraticCurveTo(SPHERE.cx + radius * 0.45, y + 6, SPHERE.cx + radius, y + 2)
+    ctx.moveTo(INNER.left, y + 3)
+    ctx.quadraticCurveTo(CUBE.cx - CUBE.innerHalf * 0.45, y - 7, CUBE.cx, y - 2)
+    ctx.quadraticCurveTo(CUBE.cx + CUBE.innerHalf * 0.45, y + 5, INNER.right, y + 2)
     ctx.stroke()
 
     // 沉积层上方的一点点阴影，暗示它有厚度
@@ -665,24 +815,23 @@ export class SphereRenderer {
     shadeGradient.addColorStop(0, 'rgba(60,78,74,0)')
     shadeGradient.addColorStop(1, 'rgba(60,78,74,0.12)')
     ctx.fillStyle = shadeGradient
-    ctx.fillRect(SPHERE.cx - radius, y - 16, radius * 2, 16)
+    ctx.fillRect(INNER.left, y - 16, CUBE.innerHalf * 2, 16)
     ctx.restore()
   }
 
   private drawBulkSolids(ctx: CanvasRenderingContext2D, state: EngineState) {
-    const radius = SPHERE.innerRadius
     // 固体被灼烧时的红热：酒精灯能到 420 °C，喷灯到 900 °C 左右
     const hot = clamp((this.temperature - 260) / 520, 0, 1)
     if (hot > 0.02) {
-      const pileY = SPHERE.cy + radius - 14
+      const pileY = INNER.bottom - 14
       ctx.save()
       ctx.globalCompositeOperation = 'lighter'
-      const glow = ctx.createRadialGradient(SPHERE.cx, pileY, 2, SPHERE.cx, pileY, 76)
+      const glow = ctx.createRadialGradient(CUBE.cx, pileY, 2, CUBE.cx, pileY, 76)
       glow.addColorStop(0, `rgba(255,152,72,${0.42 * hot})`)
       glow.addColorStop(0.45, `rgba(255,102,48,${0.18 * hot})`)
       glow.addColorStop(1, 'rgba(255,102,48,0)')
       ctx.fillStyle = glow
-      ctx.fillRect(SPHERE.cx - 86, pileY - 60, 172, 104)
+      ctx.fillRect(CUBE.cx - 86, pileY - 60, 172, 104)
       ctx.restore()
     }
     for (const [speciesId, moles] of state.amounts) {
@@ -694,8 +843,8 @@ export class SphereRenderer {
       const phase = hashString(speciesId) % 628 / 100
       for (let i = 0; i < count; i += 1) {
         const offset = (i - (count - 1) / 2) * 15
-        const x = SPHERE.cx + offset + Math.sin(phase + i) * 6
-        const y = SPHERE.cy + radius - 12 - (i % 2) * 4
+        const x = CUBE.cx + offset + Math.sin(phase + i) * 6
+        const y = INNER.bottom - 12 - (i % 2) * 4
         const w = 11 + ((hashString(speciesId) >>> (i + 2)) % 5)
         const h = 7 + ((hashString(speciesId) >>> (i + 4)) % 4)
         ctx.save()
@@ -741,55 +890,43 @@ export class SphereRenderer {
   private drawCondensation(ctx: CanvasRenderingContext2D) {
     if (this.condensation < 0.03) return
     const c = this.condensation
-    const radius = SPHERE.innerRadius
     ctx.save()
 
-    // 一层薄薄的水汽：越靠近瓶壁越白，中间几乎透明
-    const mist = ctx.createRadialGradient(
-      SPHERE.cx,
-      SPHERE.cy - 30,
-      20,
-      SPHERE.cx,
-      SPHERE.cy,
-      radius,
-    )
-    mist.addColorStop(0, `rgba(246,253,255,${0.03 * c})`)
-    mist.addColorStop(0.55, `rgba(238,249,253,${0.14 * c})`)
-    mist.addColorStop(0.86, `rgba(226,242,248,${0.4 * c})`)
-    mist.addColorStop(1, `rgba(255,255,255,${0.72 * c})`)
+    // 贴在箱壁上的一层薄雾：越靠上越白，往下散开
+    const mist = ctx.createLinearGradient(0, INNER.top, 0, INNER.top + CUBE.innerHalf)
+    mist.addColorStop(0, `rgba(255,255,255,${0.5 * c})`)
+    mist.addColorStop(0.45, `rgba(238,249,253,${0.16 * c})`)
+    mist.addColorStop(1, 'rgba(238,249,253,0)')
     ctx.fillStyle = mist
-    ctx.fillRect(
-      SPHERE.cx - radius,
-      SPHERE.cy - radius,
-      radius * 2,
-      radius * 2,
-    )
+    ctx.fillRect(INNER.left, INNER.top, CUBE.innerHalf * 2, CUBE.innerHalf)
+    // 顶面也糊一层，水汽是浮在上面的
+    ctx.fillStyle = `rgba(255,255,255,${0.34 * c})`
+    pathTopFace(ctx)
+    ctx.fill()
 
-    // 瓶口里的一段白雾，水蒸气从上方凝结（只画在瓶颈内，别糊到球体上）
-    const neckFogTop = SPHERE.neckTop + 2
-    const neckFogBottom = SPHERE.cy - radius + 30
-    const neckFog = ctx.createLinearGradient(0, neckFogTop, 0, neckFogBottom)
-    neckFog.addColorStop(0, `rgba(255,255,255,${0.55 * c})`)
-    neckFog.addColorStop(1, 'rgba(255,255,255,0)')
-    ctx.fillStyle = neckFog
-    ctx.fillRect(
-      SPHERE.cx - SPHERE.neckHalf,
-      neckFogTop,
-      SPHERE.neckHalf * 2,
-      neckFogBottom - neckFogTop,
-    )
-
-    // 挂在瓶壁上的水珠：一圈暗边 + 亮面 + 高光，才能在浅色玻璃上看得出来
+    // 挂在箱壁上的水珠：一圈暗边 + 亮面 + 高光，才能在浅色玻璃上看得出来
     // 注意：hashString 返回的是 uint32，取位必须用无符号右移（>>>），
     // 否则 h ≥ 2^31 时 >> 会得到负数，% 取余也是负数，水珠半径会变成负值，
     // canvas 的 ellipse 会直接抛 IndexSizeError 并中断整帧绘制。
-    for (let i = 0; i < 120; i += 1) {
+    const innerSpan = CUBE.innerHalf * 2
+    for (let i = 0; i < 110; i += 1) {
       const h = hashString(`condensation-${i}`)
-      const angle = ((h % 1024) / 1024) * Math.PI * 2
-      const depth = 0.9 + (((h >>> 10) % 128) / 128) * 0.09
-      const x = SPHERE.cx + Math.cos(angle) * radius * depth
-      const y = SPHERE.cy + Math.sin(angle) * radius * depth
-      if (y > SPHERE.cy + radius * 0.5) continue
+      const along = ((h % 1024) / 1024) * innerSpan
+      const inset = 2 + (((h >>> 10) % 7))
+      const edge = (h >>> 14) % 3
+      let x: number
+      let y: number
+      if (edge === 0) {
+        x = INNER.left + along
+        y = INNER.top + inset
+      } else if (edge === 1) {
+        x = INNER.left + inset
+        y = INNER.top + along
+      } else {
+        x = INNER.right - inset
+        y = INNER.top + along
+      }
+      if (y > CUBE.cy + CUBE.innerHalf * 0.4) continue
       const size = Math.max(0.6, (1.5 + ((h >>> 5) % 5) * 0.62) * c)
       const wobble = 1 + Math.sin(this.time * 1.7 + i) * 0.06
       ctx.globalAlpha = (0.3 + c * 0.55) * (0.5 + ((h >>> 3) % 50) / 100)
@@ -809,6 +946,23 @@ export class SphereRenderer {
       ctx.ellipse(x - size * 0.3, y - size * 0.42, size * 0.34, size * 0.5, 0, 0, Math.PI * 2)
       ctx.fill()
     }
+
+    // 正面玻璃上也挂着零星水珠
+    for (let i = 0; i < 45; i += 1) {
+      const h = hashString(`condensation-face-${i}`)
+      const x = INNER.left + (((h % 1024) / 1024) * innerSpan)
+      const y = INNER.top + (((h >>> 10) % 1024) / 1024) * CUBE.innerHalf * 0.9
+      const size = Math.max(0.5, (1.1 + ((h >>> 5) % 4) * 0.5) * c)
+      ctx.globalAlpha = (0.22 + c * 0.4) * (0.5 + ((h >>> 3) % 50) / 100)
+      ctx.fillStyle = 'rgba(150,192,208,0.7)'
+      ctx.beginPath()
+      ctx.ellipse(x, y + size * 0.16, size * 1.05, size * 1.4, 0, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = 'rgba(246,254,255,0.92)'
+      ctx.beginPath()
+      ctx.ellipse(x, y, size, size * 1.3, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
     ctx.restore()
   }
 
@@ -816,13 +970,13 @@ export class SphereRenderer {
     if (!this.flameCapable) return
     const intensity = Math.max(this.flash, this.activeFlame, this.endFlash * 0.6)
     if (intensity < 0.02) return
-    const x = SPHERE.cx
-    const y = SPHERE.cy + SPHERE.innerRadius - 52
+    const x = CUBE.cx
+    const y = INNER.bottom - 52
     const color = this.flameColor
     const deep = shade(color, 0.28)
     ctx.save()
 
-    // 球形瓶里是浅色玻璃，用普通叠加而不是 screen，否则淡蓝色火焰根本看不见
+    // 立方体里是浅色玻璃，用普通叠加而不是 screen，否则淡蓝色火焰根本看不见
     const glow = ctx.createRadialGradient(x, y, 6, x, y, 150 + intensity * 40)
     glow.addColorStop(0, withAlpha(color, 0.34 * intensity))
     glow.addColorStop(0.45, withAlpha(color, 0.14 * intensity))
@@ -870,86 +1024,82 @@ export class SphereRenderer {
 
   private drawGlassFront(ctx: CanvasRenderingContext2D) {
     ctx.save()
-    ctx.lineWidth = 2.4
-    ctx.strokeStyle = 'rgba(126,166,172,0.55)'
-    ctx.beginPath()
-    ctx.arc(SPHERE.cx, SPHERE.cy, SPHERE.radius - 1, 0, Math.PI * 2)
+
+    // 前表面四条棱
+    ctx.lineWidth = 2.6
+    ctx.strokeStyle = 'rgba(122,164,172,0.6)'
+    pathFront(ctx)
     ctx.stroke()
 
+    // 内壁的一圈细亮线
     ctx.lineWidth = 1
-    ctx.strokeStyle = 'rgba(255,255,255,0.75)'
-    ctx.beginPath()
-    ctx.arc(SPHERE.cx, SPHERE.cy, SPHERE.innerRadius, 0, Math.PI * 2)
+    ctx.strokeStyle = 'rgba(255,255,255,0.72)'
+    pathInner(ctx)
     ctx.stroke()
 
-    // 高光：左上一条弧 + 一个小椭圆
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)'
-    ctx.lineWidth = 5
+    // 从前表面四个角退到背面的棱（左下角被挡住，所以只画三条）
+    ctx.lineWidth = 1.5
+    ctx.strokeStyle = 'rgba(122,164,172,0.48)'
+    ctx.beginPath()
+    ctx.moveTo(FRONT.left, FRONT.top)
+    ctx.lineTo(BACK.left, BACK.top)
+    ctx.moveTo(FRONT.right, FRONT.top)
+    ctx.lineTo(BACK.right, BACK.top)
+    ctx.moveTo(FRONT.right, FRONT.bottom)
+    ctx.lineTo(BACK.right, BACK.bottom)
+    ctx.stroke()
+
+    // 玻璃反光：斜向的一道亮带 + 左上角的小高光
+    ctx.save()
+    pathFront(ctx)
+    ctx.clip()
+    const streak = ctx.createLinearGradient(
+      FRONT.left,
+      FRONT.top,
+      FRONT.left + 300,
+      FRONT.bottom,
+    )
+    streak.addColorStop(0, 'rgba(255,255,255,0.5)')
+    streak.addColorStop(0.34, 'rgba(255,255,255,0.14)')
+    streak.addColorStop(1, 'rgba(255,255,255,0)')
+    ctx.fillStyle = streak
+    ctx.fillRect(FRONT.left, FRONT.top, CUBE.half * 2, CUBE.half * 2)
+    ctx.restore()
+
+    // 左壁上的一道竖向反光：两头淡出，别画成一根生硬的白棍
+    const stripe = ctx.createLinearGradient(0, FRONT.top, 0, FRONT.bottom)
+    stripe.addColorStop(0, 'rgba(255,255,255,0)')
+    stripe.addColorStop(0.22, 'rgba(255,255,255,0.6)')
+    stripe.addColorStop(0.72, 'rgba(255,255,255,0.5)')
+    stripe.addColorStop(1, 'rgba(255,255,255,0)')
+    ctx.strokeStyle = stripe
+    ctx.lineWidth = 3
     ctx.lineCap = 'round'
     ctx.beginPath()
-    ctx.arc(SPHERE.cx, SPHERE.cy, SPHERE.radius - 22, Math.PI * 1.08, Math.PI * 1.34)
+    ctx.moveTo(FRONT.left + 20, FRONT.bottom - 12)
+    ctx.lineTo(FRONT.left + 20, FRONT.top + 12)
     ctx.stroke()
-    ctx.lineWidth = 2.4
-    ctx.globalAlpha = 0.5
-    ctx.beginPath()
-    ctx.arc(SPHERE.cx, SPHERE.cy, SPHERE.radius - 20, Math.PI * 1.62, Math.PI * 1.78)
-    ctx.stroke()
-    ctx.globalAlpha = 1
 
     const highlight = ctx.createRadialGradient(
-      SPHERE.cx - 78,
-      SPHERE.cy - 96,
+      FRONT.left + 74,
+      FRONT.top + 42,
       2,
-      SPHERE.cx - 78,
-      SPHERE.cy - 96,
-      34,
+      FRONT.left + 74,
+      FRONT.top + 42,
+      40,
     )
-    highlight.addColorStop(0, 'rgba(255,255,255,0.72)')
+    highlight.addColorStop(0, 'rgba(255,255,255,0.6)')
     highlight.addColorStop(1, 'rgba(255,255,255,0)')
     ctx.fillStyle = highlight
     ctx.beginPath()
-    ctx.ellipse(SPHERE.cx - 78, SPHERE.cy - 96, 34, 22, -0.6, 0, Math.PI * 2)
+    ctx.ellipse(FRONT.left + 74, FRONT.top + 42, 40, 26, -0.5, 0, Math.PI * 2)
     ctx.fill()
-    ctx.restore()
-  }
 
-  private drawNeck(ctx: CanvasRenderingContext2D) {
-    const { cx, neckHalf, neckTop, rimHalf } = SPHERE
-    const yBottom =
-      SPHERE.cy -
-      Math.sqrt(
-        Math.max(0, SPHERE.radius * SPHERE.radius - neckHalf * neckHalf),
-      )
-
-    ctx.save()
-    ctx.beginPath()
-    ctx.moveTo(cx - neckHalf, yBottom + 2)
-    ctx.lineTo(cx - neckHalf, neckTop + 6)
-    ctx.quadraticCurveTo(cx - rimHalf, neckTop - 2, cx - rimHalf + 4, neckTop - 4)
-    ctx.lineTo(cx + rimHalf - 4, neckTop - 4)
-    ctx.quadraticCurveTo(cx + rimHalf, neckTop - 2, cx + neckHalf, neckTop + 6)
-    ctx.lineTo(cx + neckHalf, yBottom + 2)
-    ctx.closePath()
-    const glass = ctx.createLinearGradient(cx - neckHalf, 0, cx + neckHalf, 0)
-    glass.addColorStop(0, 'rgba(224,238,240,0.62)')
-    glass.addColorStop(0.35, 'rgba(248,254,254,0.8)')
-    glass.addColorStop(1, 'rgba(210,228,232,0.6)')
-    ctx.fillStyle = glass
-    ctx.fill()
-    ctx.strokeStyle = 'rgba(126,166,172,0.55)'
-    ctx.lineWidth = 1.8
-    ctx.stroke()
-
-    ctx.strokeStyle = 'rgba(126,166,172,0.6)'
-    ctx.lineWidth = 2.6
-    ctx.beginPath()
-    ctx.ellipse(cx, neckTop - 4, rimHalf, 8, 0, 0, Math.PI * 2)
-    ctx.stroke()
-    ctx.strokeStyle = 'rgba(255,255,255,0.8)'
-    ctx.lineWidth = 1
-    ctx.beginPath()
-    ctx.ellipse(cx, neckTop - 4, rimHalf - 3, 5.6, 0, 0.15, Math.PI - 0.15)
-    ctx.stroke()
+    // 顶面上标一句 SEALED：这是个密闭的箱子，没有瓶口
+    ctx.fillStyle = 'rgba(28,42,35,0.24)'
+    ctx.font = '600 9px "PingFang SC", "Microsoft YaHei", sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('SEALED · 密闭', CUBE.cx + CUBE.depthX / 2, FRONT.top + CUBE.depthY / 2 + 3)
     ctx.restore()
   }
 
@@ -957,8 +1107,8 @@ export class SphereRenderer {
     if (!isHeating(state.operations)) return
     // 酒精灯与酒精喷灯的区别：火焰更宽更高、焰心偏蓝、底部多一圈喷口
     const high = state.operations.has('highHeat')
-    // 火焰放在球体下方，只让焰尖舔到球底，避免挡住瓶里的固体
-    const baseY = SPHERE.cy + SPHERE.radius + 40
+    // 火焰放在箱子下方，只让焰尖舔到箱底，避免挡住箱里的固体
+    const baseY = FRONT.bottom + 40
     const flicker = 0.9 + Math.sin(this.time * 9.3) * 0.08 + Math.sin(this.time * 21.7) * 0.05
     const height = (high ? 46 : 32) * flicker
     const halfWidth = high ? 27 : 21
@@ -966,13 +1116,18 @@ export class SphereRenderer {
     const glowAlpha = high ? 0.42 : 0.32
     ctx.save()
 
-    const glow = ctx.createRadialGradient(SPHERE.cx, baseY, 4, SPHERE.cx, baseY, glowRadius)
+    const glow = ctx.createRadialGradient(CUBE.cx, baseY, 4, CUBE.cx, baseY, glowRadius)
     glow.addColorStop(0, `rgba(255,168,84,${glowAlpha})`)
     glow.addColorStop(0.55, `rgba(255,168,84,${glowAlpha * 0.32})`)
     glow.addColorStop(1, 'rgba(255,168,84,0)')
     ctx.globalCompositeOperation = 'screen'
     ctx.fillStyle = glow
-    ctx.fillRect(SPHERE.cx - glowRadius - 40, baseY - glowRadius - 30, (glowRadius + 40) * 2, glowRadius + 60)
+    ctx.fillRect(
+      CUBE.cx - glowRadius - 40,
+      baseY - glowRadius - 30,
+      (glowRadius + 40) * 2,
+      glowRadius + 60,
+    )
     ctx.globalCompositeOperation = 'source-over'
 
     const outer = ctx.createLinearGradient(0, baseY, 0, baseY - height)
@@ -981,21 +1136,21 @@ export class SphereRenderer {
     outer.addColorStop(1, 'rgba(255,236,180,0.05)')
     ctx.fillStyle = outer
     ctx.beginPath()
-    ctx.moveTo(SPHERE.cx, baseY - height)
+    ctx.moveTo(CUBE.cx, baseY - height)
     ctx.bezierCurveTo(
-      SPHERE.cx + halfWidth,
+      CUBE.cx + halfWidth,
       baseY - height * 0.55,
-      SPHERE.cx + halfWidth * 0.82,
+      CUBE.cx + halfWidth * 0.82,
       baseY - 6,
-      SPHERE.cx,
+      CUBE.cx,
       baseY,
     )
     ctx.bezierCurveTo(
-      SPHERE.cx - halfWidth * 0.82,
+      CUBE.cx - halfWidth * 0.82,
       baseY - 6,
-      SPHERE.cx - halfWidth,
+      CUBE.cx - halfWidth,
       baseY - height * 0.55,
-      SPHERE.cx,
+      CUBE.cx,
       baseY - height,
     )
     ctx.fill()
@@ -1006,21 +1161,21 @@ export class SphereRenderer {
     core.addColorStop(1, high ? 'rgba(120,170,255,0.35)' : 'rgba(255,236,180,0.4)')
     ctx.fillStyle = core
     ctx.beginPath()
-    ctx.moveTo(SPHERE.cx, baseY - height * 0.62)
+    ctx.moveTo(CUBE.cx, baseY - height * 0.62)
     ctx.bezierCurveTo(
-      SPHERE.cx + halfWidth * 0.36,
+      CUBE.cx + halfWidth * 0.36,
       baseY - height * 0.34,
-      SPHERE.cx + halfWidth * 0.3,
+      CUBE.cx + halfWidth * 0.3,
       baseY - 4,
-      SPHERE.cx,
+      CUBE.cx,
       baseY - 1,
     )
     ctx.bezierCurveTo(
-      SPHERE.cx - halfWidth * 0.3,
+      CUBE.cx - halfWidth * 0.3,
       baseY - 4,
-      SPHERE.cx - halfWidth * 0.36,
+      CUBE.cx - halfWidth * 0.36,
       baseY - height * 0.34,
-      SPHERE.cx,
+      CUBE.cx,
       baseY - height * 0.62,
     )
     ctx.fill()
@@ -1028,20 +1183,21 @@ export class SphereRenderer {
     if (high) {
       // 喷灯口：一圈深色金属，火焰从里面喷出来
       ctx.fillStyle = 'rgba(56,62,66,0.9)'
-      roundRectPath(ctx, SPHERE.cx - 17, baseY - 3, 34, 9, 3)
+      roundRectPath(ctx, CUBE.cx - 17, baseY - 3, 34, 9, 3)
       ctx.fill()
       ctx.fillStyle = 'rgba(120,130,136,0.85)'
-      ctx.fillRect(SPHERE.cx - 12, baseY - 3, 24, 2)
+      ctx.fillRect(CUBE.cx - 12, baseY - 3, 24, 2)
     }
     ctx.restore()
   }
 
   private drawElectrodes(ctx: CanvasRenderingContext2D, state: EngineState) {
     if (!state.operations.has('electrolysis')) return
-    const top = SPHERE.neckTop + 16
-    const bottom = SPHERE.cy + 96
+    // 电极从箱顶穿进去——密闭容器通不出导线，这里按“接线柱穿过顶面”处理
+    const top = FRONT.top - 54
+    const bottom = CUBE.cy + 96
     ctx.save()
-    for (const [index, x] of [SPHERE.cx - 62, SPHERE.cx + 62].entries()) {
+    for (const [index, x] of [CUBE.cx - 62, CUBE.cx + 62].entries()) {
       ctx.strokeStyle = 'rgba(46,58,54,0.85)'
       ctx.lineWidth = 7
       ctx.lineCap = 'round'
@@ -1056,13 +1212,13 @@ export class SphereRenderer {
       ctx.lineTo(x, bottom - 14)
       ctx.stroke()
     }
-    roundRectPath(ctx, SPHERE.cx - 26, SPHERE.neckTop - 34, 52, 26, 6)
+    roundRectPath(ctx, CUBE.cx - 26, FRONT.top - 88, 52, 26, 6)
     ctx.fillStyle = '#2B3733'
     ctx.fill()
     ctx.fillStyle = 'rgba(184,255,231,0.85)'
     ctx.font = '600 11px "PingFang SC", "Microsoft YaHei", sans-serif'
     ctx.textAlign = 'center'
-    ctx.fillText('＋ −', SPHERE.cx, SPHERE.neckTop - 16)
+    ctx.fillText('＋ −', CUBE.cx, FRONT.top - 70)
     ctx.restore()
   }
 
@@ -1089,14 +1245,10 @@ export class SphereRenderer {
     }
   }
 
-  private drawBottlePour(
-    ctx: CanvasRenderingContext2D,
-    pour: Pour,
-    raw: number,
-  ) {
+  private drawBottlePour(ctx: CanvasRenderingContext2D, pour: Pour, raw: number) {
     const enter = easeOutCubic(Math.min(1, raw / 0.24))
-    const x = SPHERE.cx - 96 + 22 * (1 - enter)
-    const y = SPHERE.neckTop - 74
+    const x = CUBE.cx - 96 + 22 * (1 - enter)
+    const y = FRONT.top - 74
     ctx.save()
     ctx.translate(x, y)
     ctx.rotate(-0.42 * enter)
@@ -1120,16 +1272,16 @@ export class SphereRenderer {
     ctx.stroke()
     ctx.restore()
 
-    // 液流：从瓶口落到瓶口下方
+    // 液流：从瓶口落到箱顶，再顺着顶面流进去
     if (raw > 0.16) {
-      const streamX = SPHERE.cx - 22 + 6 * (1 - enter)
+      const streamX = CUBE.cx - 22 + 6 * (1 - enter)
       ctx.save()
       ctx.strokeStyle = withAlpha(pour.color, 0.55)
       ctx.lineWidth = 4
       ctx.lineCap = 'round'
       ctx.beginPath()
-      ctx.moveTo(streamX, SPHERE.neckTop - 16)
-      ctx.quadraticCurveTo(streamX + 8, SPHERE.neckTop + 18, SPHERE.cx, SPHERE.neckTop + 34)
+      ctx.moveTo(streamX, FRONT.top - 16)
+      ctx.quadraticCurveTo(streamX + 8, FRONT.top + 18, CUBE.cx, FRONT.top + 34)
       ctx.stroke()
       ctx.restore()
     }
@@ -1137,9 +1289,9 @@ export class SphereRenderer {
 
   private drawSolidDrop(ctx: CanvasRenderingContext2D, pour: Pour, raw: number) {
     const drop = clamp((raw - 0.1) / 0.55, 0, 1)
-    const x = SPHERE.cx + Math.sin(pour.seed % 7) * 16
-    const startY = SPHERE.neckTop - 26
-    const endY = SPHERE.cy + SPHERE.innerRadius - 30
+    const x = CUBE.cx + Math.sin(pour.seed % 7) * 16
+    const startY = FRONT.top - 26
+    const endY = INNER.bottom - 30
     const y = startY + (endY - startY) * easeOutCubic(drop)
     ctx.save()
     ctx.fillStyle = withAlpha(pour.color, 0.95)
@@ -1155,7 +1307,7 @@ export class SphereRenderer {
     ctx.strokeStyle = 'rgba(150,162,158,0.9)'
     ctx.lineWidth = 3
     ctx.beginPath()
-    ctx.moveTo(x + 26, SPHERE.neckTop - 62)
+    ctx.moveTo(x + 26, FRONT.top - 62)
     ctx.lineTo(x + 4, startY - 4)
     ctx.stroke()
     ctx.fillStyle = 'rgba(214,222,220,0.95)'
@@ -1166,30 +1318,31 @@ export class SphereRenderer {
   }
 
   private drawDropper(ctx: CanvasRenderingContext2D, color: string) {
-    const x = SPHERE.cx + 6
+    const x = CUBE.cx + 6
+    const top = FRONT.top
     ctx.save()
-    roundRectPath(ctx, x - 5, SPHERE.neckTop - 96, 10, 44, 5)
+    roundRectPath(ctx, x - 5, top - 96, 10, 44, 5)
     ctx.fillStyle = 'rgba(238,246,247,0.92)'
     ctx.fill()
     ctx.strokeStyle = 'rgba(96,126,132,0.45)'
     ctx.lineWidth = 1.2
     ctx.stroke()
-    roundRectPath(ctx, x - 9, SPHERE.neckTop - 66, 18, 18, 6)
+    roundRectPath(ctx, x - 9, top - 66, 18, 18, 6)
     ctx.fillStyle = 'rgba(140,158,160,0.85)'
     ctx.fill()
-    roundRectPath(ctx, x - 2.6, SPHERE.neckTop - 52, 5.2, 18, 2)
+    roundRectPath(ctx, x - 2.6, top - 52, 5.2, 18, 2)
     ctx.fillStyle = withAlpha(color, 0.9)
     ctx.fill()
     ctx.fillStyle = withAlpha(color, 0.85)
     ctx.beginPath()
-    ctx.arc(x, SPHERE.neckTop - 26, 3.2, 0, Math.PI * 2)
+    ctx.arc(x, top - 26, 3.2, 0, Math.PI * 2)
     ctx.fill()
     ctx.restore()
   }
 
   private drawGasJet(ctx: CanvasRenderingContext2D, pour: Pour, raw: number) {
-    const x = SPHERE.cx + 92
-    const y = SPHERE.neckTop - 8
+    const x = CUBE.cx + 92
+    const y = FRONT.top - 8
     // 气瓶
     ctx.save()
     ctx.translate(x, y)
@@ -1208,7 +1361,7 @@ export class SphereRenderer {
     ctx.fill()
     ctx.restore()
 
-    // 气流：从气瓶嘴斜向瓶口的一串小圆
+    // 气流：从气瓶嘴斜向箱顶的一串小圆
     const progress = clamp((raw - 0.12) / 0.6, 0, 1)
     ctx.save()
     for (let i = 0; i < 16; i += 1) {
@@ -1226,7 +1379,7 @@ export class SphereRenderer {
 
   private drawReadouts(ctx: CanvasRenderingContext2D, state: EngineState) {
     // 读数用引擎里的精确值，而不是渲染用的平滑值，
-    // 这样瓶侧的仪表和画面底部的读数条永远是同一个数
+    // 这样箱侧的仪表和画面底部的读数条永远是同一个数
     const gasMoles = gasMolesOf(state)
     const pressure = pressureKPaOf(state)
     const hasLiquid = state.volumeMl >= 0.5
@@ -1240,15 +1393,15 @@ export class SphereRenderer {
         : state.amounts.size > 0
           ? '干态 · 无液体'
           : '0 mL',
-      SPHERE.cx,
-      SPHERE.floorShadowY + 46,
+      CUBE.cx,
+      CUBE.floorShadowY + 46,
     )
     ctx.fillStyle = 'rgba(28,42,35,0.36)'
     ctx.font = '500 10px "PingFang SC", "Microsoft YaHei", sans-serif'
     ctx.fillText(
-      `球形瓶容量 ${MAX_VOLUME_ML} mL · 概念容器`,
-      SPHERE.cx,
-      SPHERE.floorShadowY + 62,
+      `立方体容量 ${MAX_VOLUME_ML} mL · 密闭容器`,
+      CUBE.cx,
+      CUBE.floorShadowY + 62,
     )
 
     const rows: { label: string; value: string; tone?: string }[] = [
@@ -1256,7 +1409,7 @@ export class SphereRenderer {
     ]
     if (gasMoles > 1e-4) {
       rows.push({
-        label: '瓶内气压',
+        label: '箱内气压',
         value: `${pressure.toFixed(0)} kPa`,
         tone: '#2F6B60',
       })
@@ -1284,14 +1437,14 @@ export class SphereRenderer {
     }
 
     ctx.textAlign = 'left'
-    let y = 452
+    let y = 456
     for (const row of rows) {
       ctx.fillStyle = 'rgba(28,42,35,0.34)'
       ctx.font = '500 9px "PingFang SC", "Microsoft YaHei", sans-serif'
-      ctx.fillText(row.label, 672, y)
+      ctx.fillText(row.label, 696, y)
       ctx.fillStyle = row.tone ?? 'rgba(28,42,35,0.82)'
       ctx.font = '600 14px "PingFang SC", "Microsoft YaHei", sans-serif'
-      ctx.fillText(row.value, 672, y + 17)
+      ctx.fillText(row.value, 696, y + 17)
       y += 44
     }
     ctx.restore()
@@ -1302,9 +1455,9 @@ export class SphereRenderer {
     ctx.textAlign = 'center'
     ctx.fillStyle = 'rgba(28,42,35,0.26)'
     ctx.font = '500 13px "PingFang SC", "Microsoft YaHei", sans-serif'
-    ctx.fillText('从左侧加入试剂', SPHERE.cx, SPHERE.cy - 6)
+    ctx.fillText('从左侧加入试剂', CUBE.cx, CUBE.cy - 6)
     ctx.font = '500 11px "PingFang SC", "Microsoft YaHei", sans-serif'
-    ctx.fillText('液体沉在球底，气体充满上方', SPHERE.cx, SPHERE.cy + 18)
+    ctx.fillText('液体沉在箱底，气体充满整个箱体', CUBE.cx, CUBE.cy + 18)
     ctx.restore()
   }
 }

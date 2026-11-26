@@ -7,8 +7,8 @@ import type { OperationKind } from '../src/domain/types'
 const VALID_OPERATIONS: OperationKind[] = ['ignite', 'heat', 'highHeat', 'electrolysis']
 
 describe('预设实验数据', () => {
-  it('总数不超过 33 个', () => {
-    expect(PRESETS.length).toBeLessThanOrEqual(33)
+  it('总数不超过 34 个', () => {
+    expect(PRESETS.length).toBeLessThanOrEqual(34)
     expect(PRESETS.length).toBeGreaterThan(0)
   })
 
@@ -56,7 +56,7 @@ describe('预设实验数据', () => {
     }
   })
 
-  it('气体试剂只能出现在球形瓶预设里（view: reaction）', () => {
+  it('气体试剂只能出现在玻璃立方体预设里（view: reaction）', () => {
     for (const preset of PRESETS) {
       const hasGasStep = preset.steps.some(
         (step) => REAGENTS_BY_ID[step.reagentId ?? '']?.addAnimation === 'gas',
